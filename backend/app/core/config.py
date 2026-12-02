@@ -13,6 +13,10 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int
     REFRESH_TOKEN_EXPIRE_DAYS: int
+    # Lifetime of a "Remember me on this computer" refresh token. It is renewed
+    # on every refresh, so the user stays signed in as long as the app is opened
+    # at least once within this window (effectively until they log out).
+    REMEMBER_ME_REFRESH_TOKEN_EXPIRE_DAYS: int = 365
     
     # Application
     APP_NAME: str = "BWC Task Manager"
