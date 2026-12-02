@@ -25,7 +25,8 @@
     "email": "Email",
     "password": "Κωδικός",
     "signIn": "Είσοδος",
-    "invalidCredentials": "Μη έγκυρα στοιχεία σύνδεσης"
+    "invalidCredentials": "Μη έγκυρα στοιχεία σύνδεσης",
+    "rememberMe": "Να με θυμάσαι σε αυτόν τον υπολογιστή"
   },
   "Navigation": {
     "dashboard": "Πίνακας",

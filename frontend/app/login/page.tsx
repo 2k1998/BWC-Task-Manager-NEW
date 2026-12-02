@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, FormEvent } from 'react';
+import { useState, useEffect, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useAuth } from '@/context/AuthContext';
 import apiClient from '@/lib/apiClient';
 import BrandingLogo from '@/components/BrandingLogo';
 import { extractErrorMessage } from '@/lib/utils';
+import { applyRememberMeChoice, getRememberedEmail } from '@/lib/session';
 
 export default function LoginPage() {
   const tAuth = useTranslations('Auth');
@@ -15,8 +16,20 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
   const router = useRouter();
   const { login } = useAuth();
+
+  // Pre-fill the email saved by "Remember me" on this computer. Done after
+  // mount because localStorage is not available in the static pre-render.
+  useEffect(() => {
+    const saved = getRememberedEmail();
+    if (saved) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setEmail(saved);
+      setRememberMe(true);
+    }
+  }, []);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -28,10 +41,13 @@ export default function LoginPage() {
       const response = await apiClient.post('/auth/login', {
         username_or_email: email,
         password,
+        remember_me: rememberMe,
       });
 
       const { access_token, refresh_token } = response.data;
       
+      applyRememberMeChoice(rememberMe, email);
+
       // 2. Use Context login (sets tokens & fetches user)
       login(access_token, refresh_token);
       
@@ -75,6 +91,7 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
+                autoComplete="username"
                 className="w-full px-4 py-3 border border-gray-300 rounded-lg text-gray-900 caret-gray-900 placeholder:text-gray-400 bg-white focus:ring-2 focus:ring-primary-gold focus:border-transparent outline-none transition-all"
                 placeholder={tAuth('email')}
               />
@@ -90,10 +107,22 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
+                autoComplete="current-password"
                 className="w-full px-4 py-3 border border-gray-300 rounded-lg text-gray-900 caret-gray-900 placeholder:text-gray-400 bg-white focus:ring-2 focus:ring-primary-gold focus:border-transparent outline-none transition-all"
                 placeholder={tAuth('password')}
               />
             </div>
+
+            <label htmlFor="remember-me" className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
+              <input
+                id="remember-me"
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className="h-4 w-4 rounded border-gray-300 accent-primary-gold"
+              />
+              {tAuth('rememberMe')}
+            </label>
 
             <button
               type="submit"

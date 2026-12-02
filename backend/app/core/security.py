@@ -33,10 +33,22 @@ def create_access_token(data: Dict[str, Any]) -> str:
     return encoded_jwt
 
 
-def create_refresh_token(data: Dict[str, Any]) -> str:
-    """Create a JWT refresh token."""
+def refresh_token_lifetime(remember_me: bool = False) -> timedelta:
+    """Lifetime of a refresh token; longer when the user chose "Remember me"."""
+    days = settings.REMEMBER_ME_REFRESH_TOKEN_EXPIRE_DAYS if remember_me else settings.REFRESH_TOKEN_EXPIRE_DAYS
+    return timedelta(days=days)
+
+
+def create_refresh_token(data: Dict[str, Any], remember_me: bool = False) -> str:
+    """Create a JWT refresh token.
+
+    remember_me tokens carry a "remember" claim so that /auth/refresh keeps
+    issuing long-lived tokens when it rotates them.
+    """
     to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
+    expire = datetime.now(timezone.utc) + refresh_token_lifetime(remember_me)
+    if remember_me:
+        to_encode["remember"] = True
     to_encode.update({
         "exp": expire,
         "type": "refresh",

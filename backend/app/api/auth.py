@@ -4,7 +4,7 @@ from datetime import datetime, timezone, timedelta
 import secrets
 
 from app.core.database import get_db
-from app.core.security import verify_password, create_access_token, create_refresh_token, decode_token, hash_password
+from app.core.security import verify_password, create_access_token, create_refresh_token, decode_token, hash_password, refresh_token_lifetime
 from app.core.deps import get_current_user
 from app.core.config import settings
 from app.core.rate_limit import limiter
@@ -68,13 +68,14 @@ def login(
     
     # Create tokens
     access_token = create_access_token(data={"sub": str(user.id)})
-    refresh_token_value = create_refresh_token(data={"sub": str(user.id)})
-    
+    remember_me = login_data.remember_me
+    refresh_token_value = create_refresh_token(data={"sub": str(user.id)}, remember_me=remember_me)
+
     # Store refresh token in database
     refresh_token = AuthRefreshToken(
         user_id=user.id,
         token=refresh_token_value,
-        expires_at=datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
+        expires_at=datetime.now(timezone.utc) + refresh_token_lifetime(remember_me)
     )
     db.add(refresh_token)
     db.commit()
@@ -137,15 +138,17 @@ def refresh_token(
         )
 
     # Rotate: invalidate the presented refresh token and issue a new one.
+    # A "Remember me" session stays a "Remember me" session across rotations.
     db.delete(stored_token)
+    remember_me = bool(payload.get("remember"))
 
     access_token = create_access_token(data={"sub": str(user.id)})
-    new_refresh_token_value = create_refresh_token(data={"sub": str(user.id)})
+    new_refresh_token_value = create_refresh_token(data={"sub": str(user.id)}, remember_me=remember_me)
 
     db.add(AuthRefreshToken(
         user_id=user.id,
         token=new_refresh_token_value,
-        expires_at=datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
+        expires_at=datetime.now(timezone.utc) + refresh_token_lifetime(remember_me)
     ))
     db.commit()
 

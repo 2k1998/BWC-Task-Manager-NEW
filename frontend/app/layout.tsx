@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Toaster } from "sonner";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import IntlProvider from "@/components/IntlProvider";
+import SessionKeepAlive from "@/components/SessionKeepAlive";
 import { AuthProvider } from "@/context/AuthContext";
 import { PermissionsProvider } from "@/context/PermissionsContext";
 import { LanguageProvider } from "@/context/LanguageContext";
@@ -23,6 +24,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="max-w-full overflow-x-hidden">
       <body className="antialiased max-w-full overflow-x-hidden">
+        <SessionKeepAlive />
         <IntlProvider>
           <ErrorBoundary>
             <AuthProvider>

@@ -25,7 +25,8 @@
     "email": "Email",
     "password": "Password",
     "signIn": "Sign In",
-    "invalidCredentials": "Invalid credentials"
+    "invalidCredentials": "Invalid credentials",
+    "rememberMe": "Remember me on this computer"
   },
   "Navigation": {
     "dashboard": "Dashboard",
