@@ -9,6 +9,7 @@ from app.core.database import get_db
 from app.core.deps import require_admin, require_hierarchy_manager
 from app.core.security import hash_password
 from app.models.user import User
+from app.models.auth import AuthRefreshToken
 from app.models.permission import UserPagePermission, UserPermission
 from app.models.page import Page
 from app.schemas.user import (
@@ -436,8 +437,15 @@ def reset_password(
     # Capture before state
     before_state = {"action": "password_reset_requested"}
     
-    # Update password
+    # Update password and sign the user out everywhere: any refresh token
+    # issued before the reset (including 365-day remember-me sessions) must
+    # stop working, otherwise a reset would not lock out an old session.
     user.hashed_password = hash_password(new_password)
+    revoked_sessions = (
+        db.query(AuthRefreshToken)
+        .filter(AuthRefreshToken.user_id == user.id)
+        .delete(synchronize_session=False)
+    )
     db.commit()
     
     # Create audit log
@@ -448,7 +456,7 @@ def reset_password(
         action="reset_password",
         before_state=before_state,
         # REDACTED: Never log the new password
-        after_state={"password_reset": True}
+        after_state={"password_reset": True, "sessions_revoked": revoked_sessions}
     )
     
     return {"generated_password": new_password}
