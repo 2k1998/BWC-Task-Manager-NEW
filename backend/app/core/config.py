@@ -29,7 +29,16 @@ class Settings(BaseSettings):
     CORS_ALLOWED_ORIGINS: str = "https://app.becausewecan.gr"
 
     # File Upload
+    # Local folder used when Cloudflare R2 is not configured (local dev/tests).
     UPLOAD_DIR: str = "./uploads"
+
+    # Cloudflare R2 (S3-compatible) object storage. When all four are set,
+    # new uploads go to R2 instead of UPLOAD_DIR. Required in production:
+    # Render's filesystem is wiped on every redeploy.
+    R2_ACCOUNT_ID: str = ""
+    R2_ACCESS_KEY_ID: str = ""
+    R2_SECRET_ACCESS_KEY: str = ""
+    R2_BUCKET: str = ""
 
     # Chatbot / Groq LLM
     GROQ_API_KEY: str = ""

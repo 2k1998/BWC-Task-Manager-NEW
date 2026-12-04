@@ -14,3 +14,4 @@ python-dotenv==1.0.1
 apscheduler==3.10.4
 groq==1.4.0
 slowapi==0.1.9
+boto3==1.44.18

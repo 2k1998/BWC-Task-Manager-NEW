@@ -1,17 +1,16 @@
 import logging
-import os
 import uuid
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query, UploadFile, File
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 from sqlalchemy import and_
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.core.config import settings
+from app.services import file_storage
 from app.models.user import User
 from app.models.contact import Contact
 from app.models.daily_call import DailyCall
@@ -37,12 +36,6 @@ router = APIRouter(prefix="/daily-calls", tags=["Daily Calls"])
 MAX_CALL_NOTE_FILE_SIZE_BYTES = 20 * 1024 * 1024
 
 
-def _ensure_upload_dir() -> Path:
-    upload_dir = Path(settings.UPLOAD_DIR)
-    upload_dir.mkdir(parents=True, exist_ok=True)
-    return upload_dir
-
-
 def _create_document_from_bytes(
     *,
     db: Session,
@@ -51,20 +44,15 @@ def _create_document_from_bytes(
     original_filename: str,
     mime_type: str,
 ) -> Document:
-    upload_dir = _ensure_upload_dir()
-
     storage_uuid = str(uuid.uuid4())
-    storage_path = upload_dir / storage_uuid
-
-    with open(storage_path, "wb") as f:
-        f.write(file_bytes)
+    storage_path = file_storage.save_bytes(file_bytes, storage_uuid, mime_type)
 
     doc = Document(
         filename=storage_uuid,
         original_filename=original_filename,
         file_size_bytes=len(file_bytes),
         mime_type=mime_type,
-        storage_path=str(storage_path),
+        storage_path=storage_path,
         uploaded_by_user_id=current_user.id,
         source="call_note",
     )
@@ -219,12 +207,11 @@ def delete_daily_call(
         docs = db.query(Document).filter(Document.id.in_(file_ids)).all()
         docs_by_id = {d.id: d for d in docs}
 
-        # Remove from disk best-effort.
+        # Remove stored bytes best-effort.
         for doc in docs:
             try:
-                if doc.storage_path and os.path.exists(doc.storage_path):
-                    os.remove(doc.storage_path)
-            except OSError:
+                file_storage.delete(doc.storage_path)
+            except Exception:
                 logger.exception("Failed removing stored document file")
 
         for link in note_links:
@@ -311,7 +298,8 @@ async def upload_call_notes_file(
     original_filename = file.filename or f"call_notes_{daily_call.id}.doc"
     mime_type = file.content_type or "application/msword"
 
-    doc = _create_document_from_bytes(
+    doc = await run_in_threadpool(
+        _create_document_from_bytes,
         db=db,
         current_user=current_user,
         file_bytes=file_bytes,

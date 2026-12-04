@@ -1,5 +1,4 @@
 import logging
-import os
 from datetime import datetime, timedelta, timezone
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -12,6 +11,7 @@ from app.models.event import Event
 from app.models.notification import Notification
 from app.models.task import Task
 from app.models.user import User
+from app.services import file_storage
 
 
 logger = logging.getLogger(__name__)
@@ -36,11 +36,10 @@ def cleanup_call_notes() -> None:
             doc = db.query(Document).filter(Document.id == link.file_id).first()
             if doc:
                 try:
-                    if doc.storage_path and os.path.exists(doc.storage_path):
-                        os.remove(doc.storage_path)
-                except OSError:
+                    file_storage.delete(doc.storage_path)
+                except Exception:
                     file_delete_errors += 1
-                    logger.exception("Failed deleting expired call-note file from disk")
+                    logger.exception("Failed deleting expired call-note file from storage")
 
                 db.delete(doc)
                 cleaned_docs += 1

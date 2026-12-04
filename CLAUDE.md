@@ -191,6 +191,7 @@ Legacy system for sidebar page visibility (`none`, `read`, `full`). Managed via 
 - Download via `GET /documents/{document_id}` — uses the **`document_id`** field from the junction row, NOT the junction row's own `id`.
 - Permission check in `backend/app/utils/document_access.py`: task owner or assigned user (by `assigned_user_id` only — team members of `assigned_team_id` are not granted access).
 - Frontend component: `components/TaskAttachmentsSection.tsx` — uses `doc.document_id` for download and delete calls.
+- File bytes go through `backend/app/services/file_storage.py` only (never `open()`/`os.remove()` in endpoints). With `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` set, uploads go to Cloudflare R2 and `storage_path` is `r2://<key>`; otherwise local `UPLOAD_DIR`. Legacy local rows: copy with `scripts/migrate_uploads_to_r2.py --apply`.
 
 ---
 

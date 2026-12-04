@@ -2,17 +2,16 @@ from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query, UploadFile, File
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
+import logging
 import uuid
-import os
 import re
-from pathlib import Path
 from urllib.parse import quote
 
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_admin
-from app.core.config import settings
 from app.models.user import User
 from app.models.document import Document
 from app.models.call_notes_file import CallNotesFile
@@ -21,7 +20,10 @@ from app.schemas.document import DocumentResponse, DocumentListResponse
 from app.utils.activity_logger import log_activity
 from app.utils.branch_filter import resolve_admin_branch_ids
 from app.utils.document_access import user_can_download_document
+from app.services import file_storage
 from datetime import datetime, timezone
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
@@ -44,13 +46,6 @@ def _content_disposition(filename: str) -> str:
 
 MAX_FILE_SIZE = 100 * 1024 * 1024
 ALLOWED_UPLOAD_SOURCES = frozenset({"document", "chat"})
-
-
-def ensure_upload_dir():
-    """Ensure upload directory exists."""
-    upload_dir = Path(settings.UPLOAD_DIR)
-    upload_dir.mkdir(parents=True, exist_ok=True)
-    return upload_dir
 
 
 @router.post("", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED)
@@ -80,21 +75,18 @@ async def upload_document(
             detail=f"File size exceeds maximum allowed size of {MAX_FILE_SIZE / (1024 * 1024)}MB"
         )
     
-    upload_dir = ensure_upload_dir()
-    
-    file_uuid = str(uuid.uuid4())
-    storage_filename = file_uuid
-    storage_path = upload_dir / storage_filename
-    
-    with open(storage_path, "wb") as f:
-        f.write(file_content)
+    storage_filename = str(uuid.uuid4())
+    mime_type = file.content_type or "application/octet-stream"
+    storage_path = await run_in_threadpool(
+        file_storage.save_bytes, file_content, storage_filename, mime_type
+    )
     
     document = Document(
         filename=storage_filename,
         original_filename=file.filename,
         file_size_bytes=file_size,
-        mime_type=file.content_type or "application/octet-stream",
-        storage_path=str(storage_path),
+        mime_type=mime_type,
+        storage_path=storage_path,
         uploaded_by_user_id=current_user.id, # Strict owner derivation
         source=normalized_source,
     )
@@ -217,19 +209,16 @@ def download_document(
                 detail="You do not have permission to download this file.",
             )
     
-    if not os.path.exists(document.storage_path):
+    try:
+        file_iterator = file_storage.open_stream(document.storage_path)
+    except file_storage.StoredFileMissing:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="File not found on disk"
+            detail="File not found in storage"
         )
     
-    def file_iterator():
-        with open(document.storage_path, "rb") as f:
-            while chunk := f.read(8192):
-                yield chunk
-    
     return StreamingResponse(
-        file_iterator(),
+        file_iterator,
         media_type=document.mime_type,
         headers={
             "Content-Disposition": _content_disposition(document.original_filename)
@@ -265,8 +254,10 @@ def delete_document(
         "uploaded_by_user_id": str(document.uploaded_by_user_id)
     }
 
-    if os.path.exists(document.storage_path):
-        os.remove(document.storage_path)
+    try:
+        file_storage.delete(document.storage_path)
+    except Exception:
+        logger.exception("Failed removing stored file for document %s", document.id)
     
     db.delete(document)
     db.commit()

@@ -1,14 +1,13 @@
 import uuid
-from pathlib import Path
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query, UploadFile, File
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, and_
 from typing import Optional, List, Dict, Any
 from datetime import date, datetime, timezone
 
-from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.user import User
@@ -24,6 +23,7 @@ from app.schemas.task import (
     TaskStatusUpdate, TaskTransfer, ALLOWED_STATUSES, TaskDocumentAttachmentItem,
 )
 from app.schemas.task_comment import TaskCommentCreate, TaskCommentResponse
+from app.services import file_storage
 from app.utils.activity_logger import log_activity
 from app.utils.hierarchy import get_assignable_user_ids
 from app.utils.notification_service import create_notification
@@ -44,10 +44,6 @@ def _validate_assigned_user_assignable(
         )
 
 
-def _ensure_upload_dir() -> Path:
-    upload_dir = Path(settings.UPLOAD_DIR)
-    upload_dir.mkdir(parents=True, exist_ok=True)
-    return upload_dir
 
 # Strict Status Transitions (PRD Phase 8)
 VALID_TRANSITIONS = {
@@ -354,18 +350,18 @@ async def upload_task_document(
             detail=f"File size exceeds maximum allowed size of {MAX_TASK_ATTACHMENT_SIZE / (1024 * 1024)}MB",
         )
 
-    upload_dir = _ensure_upload_dir()
     storage_filename = str(uuid.uuid4())
-    storage_path = upload_dir / storage_filename
-    with open(storage_path, "wb") as f:
-        f.write(file_content)
+    mime_type = file.content_type or "application/octet-stream"
+    storage_path = await run_in_threadpool(
+        file_storage.save_bytes, file_content, storage_filename, mime_type
+    )
 
     document = Document(
         filename=storage_filename,
         original_filename=file.filename or "upload",
         file_size_bytes=file_size,
-        mime_type=file.content_type or "application/octet-stream",
-        storage_path=str(storage_path),
+        mime_type=mime_type,
+        storage_path=storage_path,
         uploaded_by_user_id=current_user.id,
         source="task",
     )
