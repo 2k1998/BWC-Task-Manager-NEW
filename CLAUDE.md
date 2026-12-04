@@ -70,12 +70,12 @@ These are non-negotiable decisions. Do not re-implement, work around, or revert 
 
 ### Backend
 - **Python 3.11** (pin via Render service settings — no runtime.txt)
-- **FastAPI 0.115.6** + **Uvicorn 0.34.0**
+- **FastAPI 0.165.1** (Starlette 1.10.0) + **Uvicorn 0.34.0**
 - **SQLAlchemy 2.0.36** (synchronous `Session` — NOT async)
 - **Alembic 1.14.0** for migrations
 - **Pydantic v2** (`pydantic==2.10.6`, `pydantic-settings==2.7.1`)
 - **passlib[bcrypt] 1.7.4** + **bcrypt==4.0.1** for password hashing
-- **python-jose[cryptography]** for JWT (HS256)
+- **PyJWT 2.15.1** for JWT (HS256) — python-jose was removed (unmaintained, pulled in vulnerable `ecdsa`)
 - **APScheduler 3.10.4** for background jobs
 - **psycopg2-binary 2.9.10** for PostgreSQL
 - **groq==1.4.0** for chatbot LLM
