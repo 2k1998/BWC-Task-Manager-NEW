@@ -150,14 +150,14 @@ export default function CompaniesPage() {
                 <div key={company.id} className="bg-white border border-gray-200 rounded-lg p-4 mb-3">
                   <div
                     className="cursor-pointer"
-                    onClick={() => router.push(`/company/${company.id}`)}
+                    onClick={() => router.push(`/companies/detail/?id=${encodeURIComponent(company.id)}`)}
                     role="button"
                     tabIndex={0}
                     aria-label={`Open company ${company.name}`}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        router.push(`/company/${company.id}`);
+                        router.push(`/companies/detail/?id=${encodeURIComponent(company.id)}`);
                       }
                     }}
                   >
@@ -181,7 +181,7 @@ export default function CompaniesPage() {
                       variant="secondary"
                       size="sm"
                       className="bg-white w-full"
-                      onClick={() => router.push(`/company/${company.id}`)}
+                      onClick={() => router.push(`/companies/detail/?id=${encodeURIComponent(company.id)}`)}
                     >
                       Edit
                     </Button>
@@ -191,7 +191,7 @@ export default function CompaniesPage() {
                       variant="destructive"
                       size="sm"
                       className="w-full"
-                      onClick={() => router.push(`/company/${company.id}`)}
+                      onClick={() => router.push(`/companies/detail/?id=${encodeURIComponent(company.id)}`)}
                     >
                       Delete
                     </Button>
@@ -217,14 +217,14 @@ export default function CompaniesPage() {
                       <tr
                         key={company.id}
                         className="hover:bg-gray-50/50 transition-colors group cursor-pointer"
-                        onClick={() => router.push(`/company/${company.id}`)}
+                        onClick={() => router.push(`/companies/detail/?id=${encodeURIComponent(company.id)}`)}
                         role="button"
                         tabIndex={0}
                         aria-label={`Open company ${company.name}`}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
-                            router.push(`/company/${company.id}`);
+                            router.push(`/companies/detail/?id=${encodeURIComponent(company.id)}`);
                           }
                         }}
                       >
@@ -245,7 +245,7 @@ export default function CompaniesPage() {
                             variant="secondary"
                             size="sm"
                             className="bg-white"
-                            onClick={() => router.push(`/company/${company.id}`)}
+                            onClick={() => router.push(`/companies/detail/?id=${encodeURIComponent(company.id)}`)}
                           >
                             View
                           </Button>
