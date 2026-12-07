@@ -4,16 +4,17 @@ import json
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal, get_db
-from app.core.deps import get_current_user
 from app.core.security import decode_token
 from app.models.user import User
 from app.schemas.presence import PresenceListResponse, PresenceUserResponse
 from app.utils.connection_manager import connection_manager
 
 router = APIRouter(tags=["Presence"])
+optional_bearer = HTTPBearer(auto_error=False)
 
 
 def _presence_user_to_response(user: User) -> PresenceUserResponse:
@@ -30,7 +31,21 @@ def _presence_user_to_response(user: User) -> PresenceUserResponse:
 
 
 @router.get("/presence", response_model=PresenceListResponse)
-def list_presence(db: Session = Depends(get_db)):
+def list_presence(
+    db: Session = Depends(get_db),
+    credentials: HTTPAuthorizationCredentials | None = Depends(optional_bearer),
+):
+    """Return the staff presence list only for a valid access token.
+
+    Missing or invalid tokens get an empty list, never 401: PresenceProvider
+    sits in the root layout and also runs on the login page, and the frozen
+    frontend interceptor would otherwise reload /login in a loop.
+    """
+    if not credentials:
+        return PresenceListResponse(users=[])
+    user = _get_user_from_token(db=db, token=credentials.credentials)
+    if not user:
+        return PresenceListResponse(users=[])
     users = db.query(User).all()
     return PresenceListResponse(users=[_presence_user_to_response(u) for u in users])
 

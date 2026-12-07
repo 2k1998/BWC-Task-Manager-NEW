@@ -31,7 +31,7 @@ class Notification(Base):
     notification_type = Column(String, nullable=False)
     
     # 4. UTC Timestamp
-    created_at = Column(DateTime(timezone=True), default=datetime.now(timezone.utc), nullable=False)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
     # Relationships
     recipient = relationship("User", foreign_keys=[recipient_user_id])

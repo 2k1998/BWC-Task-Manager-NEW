@@ -88,10 +88,11 @@ def can_user_view_task(task: Task, current_user: User, db: Session) -> bool:
         if is_member:
             return True
 
-    if task.assigned_user_id:
-        subordinate_ids = get_subordinate_ids(current_user, db)
-        if str(task.assigned_user_id) in subordinate_ids:
-            return True
+    subordinate_ids = get_subordinate_ids(current_user, db)
+    if task.assigned_user_id and str(task.assigned_user_id) in subordinate_ids:
+        return True
+    if task.owner_user_id and str(task.owner_user_id) in subordinate_ids:
+        return True
 
     return False
 

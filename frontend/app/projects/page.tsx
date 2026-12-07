@@ -59,6 +59,11 @@ function ProjectsPageContent() {
   }, [searchParams, router, canEditProjects]);
 
   useEffect(() => {
+    const id = searchParams.get('id');
+    if (id) setSelectedProjectId(id);
+  }, [searchParams]);
+
+  useEffect(() => {
     fetchProjects();
     fetchCompanies();
   }, [statusFilter, companyFilter, selectedBranchUserId]);
@@ -309,7 +314,14 @@ function ProjectsPageContent() {
         <ProjectDetailDrawer
           projectId={selectedProjectId}
           isOpen={!!selectedProjectId}
-          onClose={() => setSelectedProjectId(null)}
+          onClose={() => {
+            setSelectedProjectId(null);
+            const newUrl = new URL(window.location.href);
+            if (newUrl.searchParams.has('id')) {
+              newUrl.searchParams.delete('id');
+              router.replace(newUrl.pathname + newUrl.search, { scroll: false });
+            }
+          }}
           onProjectUpdated={fetchProjects}
         />
       </div>

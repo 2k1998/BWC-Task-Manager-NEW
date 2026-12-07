@@ -26,7 +26,7 @@ class ActivityLog(BaseModel):
     old_value = Column(JSONB, nullable=True)
     new_value = Column(JSONB, nullable=True)
     
-    created_at = Column(DateTime(timezone=True), default=datetime.now(timezone.utc), nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False, index=True)
 
     # Relationship to user
     performed_by = relationship("User", foreign_keys=[performed_by_user_id])

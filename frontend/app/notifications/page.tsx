@@ -5,6 +5,7 @@ import ProtectedLayout from '@/components/ProtectedLayout';
 import { useNotificationList } from '@/hooks/useNotificationList';
 import { Button, EmptyState, ErrorState, LoadingSkeleton } from '@/components/ui'; 
 import { formatDistanceToNow } from 'date-fns';
+import { resolveAppLink } from '@/lib/resolveAppLink';
 
 export default function NotificationsPage() {
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
@@ -135,7 +136,7 @@ export default function NotificationsPage() {
                                                  Mark read
                                              </button>
                                          )}
-                                          <a href={notification.link} className="text-xs text-gray-500 hover:text-gray-900 flex items-center gap-1 group">
+                                          <a href={resolveAppLink(notification.link)} className="text-xs text-gray-500 hover:text-gray-900 flex items-center gap-1 group">
                                              View
                                              <svg className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                                           </a>

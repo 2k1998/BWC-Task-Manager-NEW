@@ -124,8 +124,9 @@ require_hierarchy_manager # Checks Admin/Pillar/Manager/Head
 
 **Context provider tree** (`app/layout.tsx`):
 ```
+SessionKeepAlive
 IntlProvider → ErrorBoundary → AuthProvider → PermissionsProvider
-  → LanguageProvider → PresenceProvider → NotificationProvider
+  → LanguageProvider → PresenceProvider → NotificationProvider → ChatbotProvider
 ```
 `BranchFilterProvider` wraps page content inside `ProtectedLayout`.
 
@@ -200,9 +201,9 @@ Legacy system for sidebar page visibility (`none`, `read`, `full`). Managed via 
 - File references always use `document_id` (never `file_id`).
 
 ### Migration heads
-- **Local head:** `025_fix_user_permissions_schema`
-- **Production head:** `023_add_user_parent_hierarchy` (pending: `024_add_chatbot` + `025`)
-- Migration `025` is safe to run on production — it detects and skips if schema is already correct.
+- **Local head:** `031_operations_training_depts`
+- **Production head:** `031_operations_training_depts`
+- Migrations run on backend boot (`alembic upgrade head` in `app.main`).
 
 ### Key column facts
 - `tasks.deleted_at` — nullable DateTime for soft delete. No `is_deleted` boolean.
@@ -219,10 +220,8 @@ Legacy system for sidebar page visibility (`none`, `read`, `full`). Managed via 
 - **Production URLs:** Backend: `https://bwc-portal-backend-w1qr.onrender.com` · Frontend: `https://app.becausewecan.gr`
 - **Local dev:** set `NEXT_PUBLIC_API_URL=http://localhost:8000` (in `frontend/.env`, not tracked)
 
-### Before next production deploy
-1. Add `GROQ_MODEL=openai/gpt-oss-120b` to Render backend env vars
-2. Run `alembic upgrade head` on production DB (applies `024` + `025`; `025` will no-op)
-3. Verify `GET /chatbot/conversations` returns 200 with admin JWT
+### Production deploy
+Both services auto-deploy from `main`. Uploads live on the Render disk mounted at `/var/data` (`UPLOAD_DIR=/var/data/uploads`).
 
 ---
 
@@ -276,7 +275,6 @@ GROQ_MODEL=openai/gpt-oss-120b
 ### Credentials
 - **Local admin:** `kabaniskostas1998@gmail.com` / `Administrator`
 - **Test agent:** `phase8_test@example.com` / `TestAgent123`
-- **Production admin:** `kabaniskostas1998@gmail.com` / `Administrator`
 - Login field: `username_or_email` (NOT `email`) — `POST /auth/login`
 
 ### Playwright / automation login pattern

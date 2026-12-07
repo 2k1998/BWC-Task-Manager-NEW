@@ -6,6 +6,7 @@ import { getPublicWsBaseUrl } from '@/lib/apiBase';
 import apiClient from '@/lib/apiClient';
 import type { PresenceEntry } from '@/lib/types';
 import { getAccessToken } from '@/lib/auth';
+import { useAuth } from '@/context/AuthContext';
 
 interface PresenceContextType {
   presence: PresenceEntry[];
@@ -44,6 +45,7 @@ function normalizePresence(input: unknown): PresenceEntry[] {
 }
 
 export function PresenceProvider({ children }: { children: React.ReactNode }) {
+  const { user, isLoading: authLoading } = useAuth();
   const [presence, setPresence] = useState<PresenceEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isConnected, setIsConnected] = useState(false);
@@ -67,6 +69,11 @@ export function PresenceProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const fetchPresence = useCallback(async () => {
+    if (!getAccessToken()) {
+      setPresence([]);
+      setIsLoading(false);
+      return;
+    }
     try {
       const response = await apiClient.get('/presence');
       const nextPresence = normalizePresence(response.data?.users || response.data?.presence || response.data);
@@ -93,11 +100,13 @@ export function PresenceProvider({ children }: { children: React.ReactNode }) {
 
   const connectWs = useCallback(() => {
     closeWs();
+    const token = getAccessToken();
+    if (!token) {
+      setIsConnected(false);
+      return;
+    }
     try {
-      const token = getAccessToken();
-      const wsUrl = token
-        ? `${getPublicWsBaseUrl()}/ws/presence?token=${encodeURIComponent(token)}`
-        : `${getPublicWsBaseUrl()}/ws/presence`;
+      const wsUrl = `${getPublicWsBaseUrl()}/ws/presence?token=${encodeURIComponent(token)}`;
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
@@ -156,7 +165,9 @@ export function PresenceProvider({ children }: { children: React.ReactNode }) {
           clearInterval(heartbeatIntervalRef.current);
           heartbeatIntervalRef.current = null;
         }
-        reconnectTimerRef.current = setTimeout(connectWs, 3000);
+        if (getAccessToken()) {
+          reconnectTimerRef.current = setTimeout(connectWs, 3000);
+        }
       };
 
       ws.onerror = () => {
@@ -170,18 +181,40 @@ export function PresenceProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     isUnmountedRef.current = false;
+
+    const stopPolling = () => {
+      if (!pollIntervalRef.current) return;
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    };
+
+    if (authLoading) {
+      return () => {
+        isUnmountedRef.current = true;
+      };
+    }
+
+    if (!user) {
+      setPresence([]);
+      setIsLoading(false);
+      setIsConnected(false);
+      stopPolling();
+      closeWs();
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+      return () => {
+        isUnmountedRef.current = true;
+      };
+    }
+
     fetchPresence();
     connectWs();
 
     const startPolling = () => {
       fetchPresence();
       pollIntervalRef.current = setInterval(fetchPresence, 30000);
-    };
-
-    const stopPolling = () => {
-      if (!pollIntervalRef.current) return;
-      clearInterval(pollIntervalRef.current);
-      pollIntervalRef.current = null;
     };
 
     const onVisibilityChange = () => {
@@ -205,7 +238,7 @@ export function PresenceProvider({ children }: { children: React.ReactNode }) {
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [connectWs, closeWs, fetchPresence]);
+  }, [authLoading, user, connectWs, closeWs, fetchPresence]);
 
   const value = useMemo(
     () => ({

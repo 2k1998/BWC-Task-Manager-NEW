@@ -106,7 +106,6 @@ Once the server is running, visit:
 | POST   | `/auth/login`           | Login with username/email + password | No            |
 | POST   | `/auth/refresh`         | Refresh access token                 | No            |
 | POST   | `/auth/logout`          | Invalidate refresh token             | Yes           |
-| POST   | `/auth/change-password` | Change password                      | Yes           |
 
 ### Admin - Users (`/admin/users`)
 
