@@ -100,6 +100,11 @@ function TasksPageContent() {
   }, [searchParams, router, canEditTasks]);
 
   useEffect(() => {
+    const id = searchParams.get('id');
+    if (id) setSelectedTaskId(id);
+  }, [searchParams]);
+
+  useEffect(() => {
     fetchTasks();
   }, [filterState, page, selectedBranchUserId]);
 
@@ -573,7 +578,14 @@ function TasksPageContent() {
       <TaskDetailModal
         taskId={selectedTaskId}
         isOpen={!!selectedTaskId}
-        onClose={() => setSelectedTaskId(null)}
+        onClose={() => {
+          setSelectedTaskId(null);
+          const newUrl = new URL(window.location.href);
+          if (newUrl.searchParams.has('id')) {
+            newUrl.searchParams.delete('id');
+            router.replace(newUrl.pathname + newUrl.search, { scroll: false });
+          }
+        }}
         onTaskUpdated={fetchTasks}
         onTaskDeleted={(id) => setTasks((prev) => prev.filter((t) => t.id !== id))}
       />

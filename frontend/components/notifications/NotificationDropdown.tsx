@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useNotificationList } from '@/hooks/useNotificationList';
+import { resolveAppLink } from '@/lib/resolveAppLink';
 import { formatDistanceToNow } from 'date-fns';
 
 interface NotificationDropdownProps {
@@ -31,7 +32,7 @@ export default function NotificationDropdown({ onClose }: NotificationDropdownPr
       await markAsRead(notification.id);
     }
     onClose();
-    router.push(notification.link);
+    router.push(resolveAppLink(notification.link));
   };
 
   const getIcon = (type: string) => {

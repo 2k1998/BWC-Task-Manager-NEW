@@ -200,7 +200,7 @@ function BoardCard({
   let badge = null;
 
   if (currentUser) {
-    if (task.assigned_to_user_id === currentUser.id) {
+    if (task.assigned_user_id === currentUser.id) {
        // My Active Responsibility - Strong emphasis
        visualEmphasis = 'opacity-100 ring-1 ring-primary-gold/30 bg-white';
        badge = <Badge variant="role">Assignee</Badge>;
