@@ -139,8 +139,11 @@ def list_documents(
         return DocumentListResponse(documents=[], total=0, page=page, page_size=page_size)
 
     query = db.query(Document).filter(Document.source == "document")
-    if branch_ids is not None:
-        query = query.filter(Document.uploaded_by_user_id.in_(branch_ids))
+    if current_user.user_type == "Admin":
+        if branch_ids is not None:
+            query = query.filter(Document.uploaded_by_user_id.in_(branch_ids))
+    else:
+        query = query.filter(Document.uploaded_by_user_id == current_user.id)
     
     total = query.count()
     documents = query.order_by(Document.created_at.desc()).offset((page - 1) * page_size).limit(page_size).all()
