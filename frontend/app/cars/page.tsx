@@ -136,13 +136,13 @@ export default function CarsPage() {
                 <div key={car.id} className="bg-white border border-gray-200 rounded-lg p-4 mb-3">
                   <div
                     className="cursor-pointer"
-                    onClick={() => router.push(`/cars/${car.id}`)}
+                    onClick={() => router.push(`/cars/detail/?id=${encodeURIComponent(car.id)}`)}
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        router.push(`/cars/${car.id}`);
+                        router.push(`/cars/detail/?id=${encodeURIComponent(car.id)}`);
                       }
                     }}
                   >
@@ -162,12 +162,12 @@ export default function CarsPage() {
                   </div>
                   <div className="mt-4 flex gap-2">
                     {canEditCars && (
-                    <Button variant="secondary" size="sm" className="bg-white w-full" onClick={() => router.push(`/cars/${car.id}`)}>
+                    <Button variant="secondary" size="sm" className="bg-white w-full" onClick={() => router.push(`/cars/detail/?id=${encodeURIComponent(car.id)}`)}>
                       Edit
                     </Button>
                     )}
                     {canDeleteCars && (
-                    <Button variant="destructive" size="sm" className="w-full" onClick={() => router.push(`/cars/${car.id}`)}>
+                    <Button variant="destructive" size="sm" className="w-full" onClick={() => router.push(`/cars/detail/?id=${encodeURIComponent(car.id)}`)}>
                       Delete
                     </Button>
                     )}
@@ -191,13 +191,13 @@ export default function CarsPage() {
                       <tr
                         key={car.id}
                         className="hover:bg-gray-50/50 transition-colors cursor-pointer"
-                        onClick={() => router.push(`/cars/${car.id}`)}
+                        onClick={() => router.push(`/cars/detail/?id=${encodeURIComponent(car.id)}`)}
                         role="button"
                         tabIndex={0}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
-                            router.push(`/cars/${car.id}`);
+                            router.push(`/cars/detail/?id=${encodeURIComponent(car.id)}`);
                           }
                         }}
                       >
