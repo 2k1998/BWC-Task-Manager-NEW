@@ -35,6 +35,7 @@ class ChatMessageResponse(BaseModel):
     file_id: Optional[UUID] = None
     message_type: str = "text"
     approval_status: Optional[str] = None
+    approval_request_id: Optional[UUID] = None
     is_read: bool
     created_at: datetime
 
@@ -104,4 +105,6 @@ class ApprovalRequestCreate(BaseModel):
 
 
 class ApprovalStatusPatch(BaseModel):
-    status: Literal["approved", "declined"]
+    status: Literal["approved", "discuss", "declined"]
+    discuss_in_minutes: Optional[int] = Field(None, ge=5, le=480)
+    response_note: Optional[str] = None

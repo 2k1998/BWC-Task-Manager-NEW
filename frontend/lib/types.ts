@@ -306,7 +306,8 @@ export interface ChatMessage {
   message_text?: string | null;
   file_id?: string | null;
   message_type?: string;
-  approval_status?: 'pending' | 'approved' | 'declined' | null;
+  approval_status?: 'pending' | 'approved' | 'discuss' | 'declined' | null;
+  approval_request_id?: string | null;
   is_read?: boolean;
   created_at: string;
 }
@@ -321,16 +322,78 @@ export interface ApprovalRequest {
   receiver_user_id: string;
   requester_name?: string | null;
   receiver_name?: string | null;
-  request_type: 'General' | 'Expenses' | 'Task' | 'Project' | 'Purchase' | string;
+  request_type: 'General' | 'Expenses' | 'Task' | 'Project' | 'Purchase' | 'Meeting' | 'Other' | string;
   title: string;
   description?: string | null;
-  status: 'pending' | 'approved' | 'denied' | string;
+  status: 'pending' | 'approved' | 'discuss' | 'declined' | 'denied' | string;
+  discuss_in_minutes?: number | null;
+  response_note?: string | null;
+  chat_thread_id?: string | null;
+  meeting_id?: string | null;
   resolved_at?: string | null;
   created_at: string;
 }
 
 export interface ApprovalsResponse {
-  approvals: ApprovalRequest[];
+  sent_approvals: ApprovalRequest[];
+  received_approvals: ApprovalRequest[];
+}
+
+export type ApprovalDecision = 'approved' | 'discuss' | 'declined';
+
+export interface CalendarConnection {
+  id: string;
+  provider_label: string;
+  ics_url?: string | null;
+  visibility_mode: 'busy_only' | 'show_titles' | string;
+  is_active: boolean;
+  last_synced_at?: string | null;
+  last_sync_error?: string | null;
+  created_at: string;
+}
+
+export interface ScheduleBlock {
+  id: string;
+  source: 'external' | 'meeting' | 'task' | 'event';
+  title: string;
+  start_at: string;
+  end_at: string;
+  is_all_day?: boolean;
+  status?: string | null;
+  is_masked?: boolean;
+  organizer_user_id?: string | null;
+  organizer_name?: string | null;
+  target_user_id?: string | null;
+  location?: string | null;
+  description?: string | null;
+  can_respond?: boolean;
+}
+
+export interface ScheduleResponse {
+  user_id: string;
+  user_name: string;
+  from_date: string;
+  to_date: string;
+  blocks: ScheduleBlock[];
+}
+
+export interface CalendarMeeting {
+  id: string;
+  title: string;
+  description?: string | null;
+  location?: string | null;
+  start_at: string;
+  end_at: string;
+  organizer_user_id: string;
+  organizer_name?: string | null;
+  target_user_id: string;
+  target_name?: string | null;
+  status: 'pending' | 'approved' | 'discuss' | 'declined' | string;
+  discuss_in_minutes?: number | null;
+  response_note?: string | null;
+  approval_request_id?: string | null;
+  resolved_at?: string | null;
+  created_at: string;
 }
 
 export interface UserSearchResult {

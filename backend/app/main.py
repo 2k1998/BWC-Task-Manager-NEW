@@ -35,6 +35,7 @@ from app.api.presence import router as presence_router
 from app.api.chat import router as chat_router
 from app.api.chatbot import router as chatbot_router
 from app.api.approvals import router as approvals_router
+from app.api.calendar import router as calendar_router
 from app.api.analytics import router as analytics_router
 from app.api.users import router as users_router
 from app.routers.departments import router as departments_router
@@ -130,6 +131,7 @@ app.include_router(presence_router)
 app.include_router(chat_router)
 app.include_router(chatbot_router)
 app.include_router(approvals_router)
+app.include_router(calendar_router)
 app.include_router(analytics_router)
 app.include_router(users_router)
 app.include_router(departments_router)

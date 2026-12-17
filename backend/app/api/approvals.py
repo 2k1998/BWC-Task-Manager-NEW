@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
-
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
@@ -11,86 +9,108 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.user import User
 from app.models.approval_request import ApprovalRequest
+from app.models.calendar import CalendarMeeting
 from app.schemas.approval import (
     ApprovalCreateRequest,
     ApprovalListResponse,
+    ApprovalRespondRequest,
     ApprovalResponse,
 )
-from app.utils.notification_service import create_notification
-from app.utils.activity_logger import log_activity
+from app.utils.approval_flow import create_approval_request, resolve_approval
+from app.utils.chat_events import broadcast_message_updated, broadcast_new_message
+from app.utils.hierarchy import get_assignable_user_ids
 
 router = APIRouter(prefix="/approvals", tags=["Approvals"])
 
 
-def _to_approval_response(approval: ApprovalRequest) -> ApprovalResponse:
+def _display_name(user: User | None) -> str | None:
+    if not user:
+        return None
+    named = f"{(user.first_name or '').strip()} {(user.last_name or '').strip()}".strip()
+    return named or user.email
+
+
+def _to_approval_response(
+    approval: ApprovalRequest,
+    db: Session,
+    users_by_id: dict | None = None,
+) -> ApprovalResponse:
+    if users_by_id is not None:
+        requester = users_by_id.get(approval.requester_user_id)
+        receiver = users_by_id.get(approval.receiver_user_id)
+    else:
+        requester = db.query(User).filter(User.id == approval.requester_user_id).first()
+        receiver = db.query(User).filter(User.id == approval.receiver_user_id).first()
+
+    meeting_id = None
+    if approval.request_type == "Meeting":
+        meeting = (
+            db.query(CalendarMeeting.id)
+            .filter(CalendarMeeting.approval_request_id == approval.id)
+            .first()
+        )
+        meeting_id = meeting[0] if meeting else None
+
     return ApprovalResponse(
         id=approval.id,
         requester_user_id=approval.requester_user_id,
         receiver_user_id=approval.receiver_user_id,
+        requester_name=_display_name(requester),
+        receiver_name=_display_name(receiver),
         request_type=approval.request_type,
         title=approval.title,
         description=approval.description,
         status=approval.status,
+        discuss_in_minutes=approval.discuss_in_minutes,
+        response_note=approval.response_note,
+        chat_thread_id=approval.chat_thread_id,
+        meeting_id=meeting_id,
         resolved_at=approval.resolved_at,
         created_at=approval.created_at,
     )
 
 
 @router.post("", response_model=ApprovalResponse, status_code=status.HTTP_201_CREATED)
-def create_approval(
+async def create_approval(
     approval_in: ApprovalCreateRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    receiver = db.query(User).filter(User.id == approval_in.receiver_user_id).first()
+    if approval_in.receiver_user_id == current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You cannot send an approval request to yourself",
+        )
+
+    receiver = (
+        db.query(User)
+        .filter(User.id == approval_in.receiver_user_id, User.is_active.is_(True))
+        .first()
+    )
     if not receiver:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Receiver user not found")
 
-    approval = ApprovalRequest(
-        requester_user_id=current_user.id,
+    assignable_ids = set(get_assignable_user_ids(current_user, db))
+    if approval_in.receiver_user_id not in assignable_ids:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only send approval requests to members of your organization",
+        )
+
+    approval, chat_message = create_approval_request(
+        db,
+        requester=current_user,
         receiver_user_id=approval_in.receiver_user_id,
         request_type=approval_in.request_type,
         title=approval_in.title,
         description=approval_in.description,
-        status="pending",
-        resolved_at=None,
     )
-    db.add(approval)
     db.commit()
     db.refresh(approval)
+    db.refresh(chat_message)
 
-    # Activity Log (PRD)
-    log_activity(
-        db=db,
-        entity_type="ApprovalRequest",
-        entity_id=str(approval.id),
-        action_type="CREATE",
-        performed_by_user_id=str(current_user.id),
-        old_value=None,
-        new_value={
-            "request_type": approval.request_type,
-            "title": approval.title,
-            "receiver_user_id": str(approval.receiver_user_id),
-            "status": approval.status,
-        },
-    )
-    db.commit()
-
-    # Notification (PRD)
-    create_notification(
-        db=db,
-        recipient_ids=[approval.receiver_user_id],
-        actor_id=current_user.id,
-        entity_type="ApprovalRequest",
-        entity_id=str(approval.id),
-        title="Approval request received",
-        message=f"'{approval.title}' requires your approval.",
-        link=f"/approvals/{approval.id}",
-        notification_type="ASSIGNMENT",
-    )
-    db.commit()
-
-    return _to_approval_response(approval)
+    await broadcast_new_message(chat_message)
+    return _to_approval_response(approval, db)
 
 
 @router.get("", response_model=ApprovalListResponse)
@@ -111,9 +131,16 @@ def list_approvals(
         .all()
     )
 
+    user_ids = {a.requester_user_id for a in sent + received} | {
+        a.receiver_user_id for a in sent + received
+    }
+    users_by_id = {
+        u.id: u for u in db.query(User).filter(User.id.in_(list(user_ids))).all()
+    } if user_ids else {}
+
     return ApprovalListResponse(
-        sent_approvals=[_to_approval_response(a) for a in sent],
-        received_approvals=[_to_approval_response(a) for a in received],
+        sent_approvals=[_to_approval_response(a, db, users_by_id) for a in sent],
+        received_approvals=[_to_approval_response(a, db, users_by_id) for a in received],
     )
 
 
@@ -137,90 +164,79 @@ def get_approval(
     if not approval:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval not found")
 
-    return _to_approval_response(approval)
+    return _to_approval_response(approval, db)
 
 
-def _resolve_approval(
-    *,
-    approval: ApprovalRequest,
-    db: Session,
-    current_user: User,
-    new_status: str,
-) -> ApprovalRequest:
-    if str(approval.receiver_user_id) != str(current_user.id):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only receiver can resolve")
-
-    if approval.status != "pending":
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Approval is already resolved")
-
-    old_status = approval.status
-    approval.status = new_status
-    approval.resolved_at = datetime.now(timezone.utc)
-
-    db.add(approval)
-    db.commit()
-    db.refresh(approval)
-
-    log_activity(
-        db=db,
-        entity_type="ApprovalRequest",
-        entity_id=str(approval.id),
-        action_type="STATUS_CHANGE",
-        performed_by_user_id=str(current_user.id),
-        old_value={"status": old_status},
-        new_value={"status": new_status},
+def _get_participant_approval_or_404(db: Session, id, current_user: User) -> ApprovalRequest:
+    approval = (
+        db.query(ApprovalRequest)
+        .filter(
+            ApprovalRequest.id == id,
+            or_(
+                ApprovalRequest.requester_user_id == current_user.id,
+                ApprovalRequest.receiver_user_id == current_user.id,
+            ),
+        )
+        .first()
     )
-    db.commit()
-
-    # Notification (PRD): Approval resolved -> receiver notifies requester.
-    create_notification(
-        db=db,
-        recipient_ids=[approval.requester_user_id],
-        actor_id=current_user.id,
-        entity_type="ApprovalRequest",
-        entity_id=str(approval.id),
-        title="Approval resolved",
-        message=f"'{approval.title}' was {new_status}.",
-        link=f"/approvals/{approval.id}",
-        notification_type="STATUS_CHANGE",
-    )
-    db.commit()
-
+    if not approval:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval not found")
     return approval
 
 
+async def _respond(
+    db: Session,
+    current_user: User,
+    approval: ApprovalRequest,
+    payload: ApprovalRespondRequest,
+) -> ApprovalResponse:
+    to_broadcast = resolve_approval(
+        db,
+        approval=approval,
+        actor=current_user,
+        new_status=payload.status,
+        discuss_in_minutes=payload.discuss_in_minutes,
+        response_note=payload.response_note,
+    )
+    db.commit()
+    db.refresh(approval)
+
+    for message in to_broadcast:
+        db.refresh(message)
+        if message.message_type == "approval":
+            await broadcast_message_updated(message)
+        else:
+            await broadcast_new_message(message)
+
+    return _to_approval_response(approval, db)
+
+
+@router.post("/{id}/respond", response_model=ApprovalResponse)
+async def respond_approval(
+    id: UUID4,
+    payload: ApprovalRespondRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    approval = _get_participant_approval_or_404(db, id, current_user)
+    return await _respond(db, current_user, approval, payload)
+
+
 @router.post("/{id}/approve", response_model=ApprovalResponse)
-def approve_approval(
+async def approve_approval(
     id: UUID4,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    approval = db.query(ApprovalRequest).filter(ApprovalRequest.id == id).first()
-    if not approval:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval not found")
-
-    return _resolve_approval(
-        approval=approval,
-        db=db,
-        current_user=current_user,
-        new_status="approved",
-    )
+    approval = _get_participant_approval_or_404(db, id, current_user)
+    return await _respond(db, current_user, approval, ApprovalRespondRequest(status="approved"))
 
 
 @router.post("/{id}/deny", response_model=ApprovalResponse)
-def deny_approval(
+async def deny_approval(
     id: UUID4,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    approval = db.query(ApprovalRequest).filter(ApprovalRequest.id == id).first()
-    if not approval:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval not found")
-
-    return _resolve_approval(
-        approval=approval,
-        db=db,
-        current_user=current_user,
-        new_status="denied",
-    )
-
+    approval = _get_participant_approval_or_404(db, id, current_user)
+    return await _respond(db, current_user, approval, ApprovalRespondRequest(status="declined"))

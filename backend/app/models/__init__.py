@@ -29,6 +29,11 @@ from app.models.chat_thread import ChatThread
 from app.models.chat_thread_member import ChatThreadMember
 from app.models.chat_message import ChatMessage
 from app.models.approval_request import ApprovalRequest
+from app.models.calendar import (
+    CalendarMeeting,
+    ExternalCalendarEvent,
+    UserCalendarConnection,
+)
 from app.models.chatbot import (
     ChatbotConversation,
     ChatbotKnowledge,
@@ -68,6 +73,9 @@ __all__ = [
     "ChatThreadMember",
     "ChatMessage",
     "ApprovalRequest",
+    "UserCalendarConnection",
+    "ExternalCalendarEvent",
+    "CalendarMeeting",
     "ChatbotConversation",
     "ChatbotMessage",
     "ChatbotKnowledge",

@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 import sqlalchemy as sa
-from sqlalchemy import CheckConstraint, Column, DateTime, Text
+from sqlalchemy import CheckConstraint, Column, DateTime, Integer, Text
 from sqlalchemy.dialects.postgresql import UUID
 
 from app.core.database import Base
 
 
-REQUEST_TYPE_VALUES = ("General", "Expenses", "Task", "Project", "Purchase")
-APPROVAL_STATUS_VALUES = ("pending", "approved", "denied")
+REQUEST_TYPE_VALUES = ("General", "Expenses", "Task", "Project", "Purchase", "Meeting", "Other")
+# 'denied' is kept for legacy rows; new rejections are stored as 'declined'.
+APPROVAL_STATUS_VALUES = ("pending", "approved", "discuss", "declined", "denied")
 
 
 class ApprovalRequest(Base):
@@ -40,6 +41,14 @@ class ApprovalRequest(Base):
         Text,
         server_default=sa.text("'pending'"),
         nullable=False,
+    )
+
+    discuss_in_minutes = Column(Integer, nullable=True)
+    response_note = Column(Text, nullable=True)
+    chat_thread_id = Column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("chat_threads.id", ondelete="RESTRICT"),
+        nullable=True,
     )
 
     resolved_at = Column(DateTime(timezone=True), nullable=True)

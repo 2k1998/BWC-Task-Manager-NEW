@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import ProtectedLayout from '@/components/ProtectedLayout';
 import { Badge, Button, EmptyState, ErrorState, LoadingSkeleton, Table } from '@/components/ui';
 import NewApprovalRequestModal from '@/components/modals/NewApprovalRequestModal';
@@ -8,49 +10,75 @@ import ApprovalDetailModal from '@/components/modals/ApprovalDetailModal';
 import { useAuth } from '@/context/AuthContext';
 import apiClient from '@/lib/apiClient';
 import { getErrorMessage } from '@/lib/errorHandler';
-import type { ApprovalRequest } from '@/lib/types';
+import type { ApprovalRequest, ApprovalsResponse } from '@/lib/types';
 
 type ApprovalsTab = 'received' | 'sent';
 
-function statusColor(status: string): 'yellow' | 'green' | 'red' | 'gray' {
+function statusColor(status: string): 'yellow' | 'green' | 'red' | 'blue' | 'gray' {
   if (status === 'pending') return 'yellow';
   if (status === 'approved') return 'green';
-  if (status === 'denied') return 'red';
+  if (status === 'discuss') return 'blue';
+  if (status === 'declined' || status === 'denied') return 'red';
   return 'gray';
 }
 
-export default function ApprovalsPage() {
+function ApprovalsPageContent() {
+  const t = useTranslations('Approvals');
   const { user } = useAuth();
-  const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
+  const searchParams = useSearchParams();
+  const [sentApprovals, setSentApprovals] = useState<ApprovalRequest[]>([]);
+  const [receivedApprovals, setReceivedApprovals] = useState<ApprovalRequest[]>([]);
   const [tab, setTab] = useState<ApprovalsTab>('received');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedApproval, setSelectedApproval] = useState<ApprovalRequest | null>(null);
+  const [deepLinkHandled, setDeepLinkHandled] = useState(false);
 
-  const fetchApprovals = async () => {
+  const fetchApprovals = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-      const response = await apiClient.get('/approvals');
-      const list = response.data?.approvals || response.data || [];
-      setApprovals(Array.isArray(list) ? list : []);
+      const response = await apiClient.get<ApprovalsResponse>('/approvals');
+      setSentApprovals(response.data?.sent_approvals || []);
+      setReceivedApprovals(response.data?.received_approvals || []);
     } catch (err) {
-      setError(getErrorMessage(err, 'Failed to load approvals.'));
+      setError(getErrorMessage(err, t('failedLoad')));
     } finally {
       setLoading(false);
     }
-  };
+  }, [t]);
 
   useEffect(() => {
     fetchApprovals();
-  }, []);
+  }, [fetchApprovals]);
 
-  const filteredApprovals = useMemo(() => {
-    if (!user?.id) return [];
-    if (tab === 'received') return approvals.filter((a) => a.receiver_user_id === user.id);
-    return approvals.filter((a) => a.requester_user_id === user.id);
-  }, [approvals, tab, user?.id]);
+  // Deep-link: /approvals/?id=<uuid> opens the matching approval.
+  useEffect(() => {
+    if (deepLinkHandled || loading) return;
+    const requestedId = searchParams.get('id');
+    if (!requestedId) {
+      setDeepLinkHandled(true);
+      return;
+    }
+    const all = [...receivedApprovals, ...sentApprovals];
+    const match = all.find((a) => a.id === requestedId);
+    if (match) {
+      setTab(receivedApprovals.some((a) => a.id === requestedId) ? 'received' : 'sent');
+      setSelectedApproval(match);
+    }
+    setDeepLinkHandled(true);
+  }, [deepLinkHandled, loading, searchParams, receivedApprovals, sentApprovals]);
+
+  const filteredApprovals = useMemo(
+    () => (tab === 'received' ? receivedApprovals : sentApprovals),
+    [tab, receivedApprovals, sentApprovals]
+  );
+
+  const pendingReceivedCount = useMemo(
+    () => receivedApprovals.filter((a) => a.status === 'pending' || a.status === 'discuss').length,
+    [receivedApprovals]
+  );
 
   if (loading) {
     return (
@@ -72,9 +100,9 @@ export default function ApprovalsPage() {
     <ProtectedLayout>
       <div className="space-y-6 max-w-7xl mx-auto">
         <div className="flex items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold text-gray-900">Approvals</h1>
+          <h1 className="text-2xl font-bold text-gray-900">{t('pageTitle')}</h1>
           <Button type="button" onClick={() => setShowCreateModal(true)}>
-            New Approval Request
+            {t('newRequest')}
           </Button>
         </div>
 
@@ -82,11 +110,16 @@ export default function ApprovalsPage() {
           <button
             type="button"
             onClick={() => setTab('received')}
-            className={`px-4 py-3 text-[15px] border-b-2 ${
+            className={`px-4 py-3 text-[15px] border-b-2 flex items-center gap-2 ${
               tab === 'received' ? 'border-[#D1AE62] text-[#D1AE62]' : 'border-transparent text-gray-600 hover:text-gray-900'
             }`}
           >
-            Received
+            {t('received')}
+            {pendingReceivedCount > 0 && (
+              <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-[#D1AE62] text-white text-xs">
+                {pendingReceivedCount}
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -95,22 +128,25 @@ export default function ApprovalsPage() {
               tab === 'sent' ? 'border-[#D1AE62] text-[#D1AE62]' : 'border-transparent text-gray-600 hover:text-gray-900'
             }`}
           >
-            Sent
+            {t('sent')}
           </button>
         </div>
 
         {filteredApprovals.length === 0 ? (
-          <EmptyState title={`No ${tab} approvals`} description="Approval requests will appear here." />
+          <EmptyState
+            title={tab === 'received' ? t('noReceived') : t('noSent')}
+            description={t('emptyDescription')}
+          />
         ) : (
           <Table>
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-gray-50 border-b border-gray-200 text-gray-500 text-xs uppercase tracking-wider">
-                  <th className="px-4 py-3 font-medium">Type</th>
-                  <th className="px-4 py-3 font-medium">Title</th>
-                  <th className="px-4 py-3 font-medium">{tab === 'received' ? 'Requester' : 'Receiver'}</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Date</th>
+                  <th className="px-4 py-3 font-medium">{t('type')}</th>
+                  <th className="px-4 py-3 font-medium">{t('title')}</th>
+                  <th className="px-4 py-3 font-medium">{tab === 'received' ? t('requester') : t('receiver')}</th>
+                  <th className="px-4 py-3 font-medium">{t('status')}</th>
+                  <th className="px-4 py-3 font-medium">{t('date')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -130,7 +166,11 @@ export default function ApprovalsPage() {
                         : approval.receiver_name || approval.receiver_user_id}
                     </td>
                     <td className="px-4 py-3">
-                      <Badge color={statusColor(approval.status)}>{approval.status}</Badge>
+                      <Badge color={statusColor(approval.status)}>
+                        {approval.status === 'discuss' && approval.discuss_in_minutes
+                          ? t('statusDiscussMinutes', { minutes: approval.discuss_in_minutes })
+                          : t(`statuses.${approval.status}` as Parameters<typeof t>[0])}
+                      </Badge>
                     </td>
                     <td className="px-4 py-3 text-[13px] text-gray-500">{new Date(approval.created_at).toLocaleString()}</td>
                   </tr>
@@ -154,11 +194,25 @@ export default function ApprovalsPage() {
           selectedApproval &&
             user?.id &&
             selectedApproval.receiver_user_id === user.id &&
-            selectedApproval.status === 'pending'
+            (selectedApproval.status === 'pending' || selectedApproval.status === 'discuss')
         )}
         onClose={() => setSelectedApproval(null)}
         onResolved={fetchApprovals}
       />
     </ProtectedLayout>
+  );
+}
+
+export default function ApprovalsPage() {
+  return (
+    <Suspense
+      fallback={
+        <ProtectedLayout>
+          <LoadingSkeleton variant="table" count={8} />
+        </ProtectedLayout>
+      }
+    >
+      <ApprovalsPageContent />
+    </Suspense>
   );
 }

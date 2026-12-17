@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import ProtectedLayout from '@/components/ProtectedLayout';
@@ -27,9 +28,10 @@ import type { ChatMessage, ChatThread } from '@/lib/types';
 
 const WS_RECONNECT_DELAY_MS = 3000;
 
-export default function ChatPage() {
+function ChatPageContent() {
   const t = useTranslations('Chat');
   const tCommon = useTranslations('Common');
+  const searchParams = useSearchParams();
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -96,13 +98,20 @@ export default function ChatPage() {
         return bTime - aTime;
       });
       setThreads(nextThreads);
-      setSelectedThreadId((prev) => prev ?? nextThreads[0]?.id ?? null);
+      const requestedThreadId = searchParams.get('thread');
+      setSelectedThreadId(
+        (prev) =>
+          prev ??
+          (requestedThreadId && nextThreads.some((th) => th.id === requestedThreadId)
+            ? requestedThreadId
+            : nextThreads[0]?.id ?? null)
+      );
     } catch (err) {
       setError(getErrorMessage(err, t('failedLoadThreads')));
     } finally {
       setLoadingThreads(false);
     }
-  }, [t]);
+  }, [t, searchParams]);
 
   const fetchThreadMessages = useCallback(async (threadId: string) => {
     try {
@@ -135,9 +144,10 @@ export default function ChatPage() {
   const openThreadWs = useCallback((threadId: string) => {
     closeWs();
     const token = getAccessToken();
+    // The chat router is mounted at /chat, so the WS endpoint is /chat/ws/chat/{id}.
     const wsUrl = token
-      ? `${getPublicWsBaseUrl()}/ws/chat/${threadId}?token=${encodeURIComponent(token)}`
-      : `${getPublicWsBaseUrl()}/ws/chat/${threadId}`;
+      ? `${getPublicWsBaseUrl()}/chat/ws/chat/${threadId}?token=${encodeURIComponent(token)}`
+      : `${getPublicWsBaseUrl()}/chat/ws/chat/${threadId}`;
 
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
@@ -327,9 +337,16 @@ export default function ChatPage() {
     }
   };
 
-  const handleApprovalAction = async (messageId: string, status: 'approved' | 'declined') => {
+  const handleApprovalAction = async (
+    messageId: string,
+    status: 'approved' | 'discuss' | 'declined',
+    discussInMinutes?: number
+  ) => {
     try {
-      await apiClient.patch(`/chat/messages/${messageId}/approval`, { status });
+      await apiClient.patch(`/chat/messages/${messageId}/approval`, {
+        status,
+        discuss_in_minutes: status === 'discuss' ? discussInMinutes ?? 30 : undefined,
+      });
       if (selectedThreadId) {
         await fetchThreadMessages(selectedThreadId);
       }
@@ -522,8 +539,10 @@ export default function ChatPage() {
               className="w-full border border-gray-200 rounded-md px-3 py-2"
             >
               <option value="General">General</option>
-              <option value="Financial">Financial</option>
-              <option value="Leave">Leave</option>
+              <option value="Expenses">Expenses</option>
+              <option value="Task">Task</option>
+              <option value="Project">Project</option>
+              <option value="Purchase">Purchase</option>
               <option value="Other">Other</option>
             </select>
           </div>
@@ -555,5 +574,21 @@ export default function ChatPage() {
         </div>
       </Modal>
     </ProtectedLayout>
+  );
+}
+
+export default function ChatPage() {
+  return (
+    <Suspense
+      fallback={
+        <ProtectedLayout>
+          <div className="p-6">
+            <LoadingSkeleton variant="list" count={6} />
+          </div>
+        </ProtectedLayout>
+      }
+    >
+      <ChatPageContent />
+    </Suspense>
   );
 }
