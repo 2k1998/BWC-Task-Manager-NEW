@@ -50,6 +50,14 @@ class ChatMessage(Base):
     )
     approval_status = Column(String, nullable=True)
 
+    # Links a chat approval card to its formal approval_requests row so both
+    # surfaces share one state.
+    approval_request_id = Column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("approval_requests.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+
     created_at = Column(
         DateTime(timezone=True),
         server_default=sa.text("NOW()"),

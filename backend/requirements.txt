@@ -14,3 +14,5 @@ python-dotenv==1.0.1
 apscheduler==3.10.4
 groq==1.4.0
 slowapi==0.1.9
+icalendar==6.1.0
+recurring-ical-events==3.4.0

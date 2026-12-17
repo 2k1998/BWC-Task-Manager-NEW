@@ -13,8 +13,10 @@ from app.core.security import decode_token
 from app.models.chat_message import ChatMessage
 from app.models.chat_thread import ChatThread
 from app.models.chat_thread_member import ChatThreadMember
+from app.models.approval_request import ApprovalRequest
 from app.models.user import User
 from app.models.user_profile import UserProfile
+from app.schemas.approval import ALLOWED_APPROVAL_TYPES
 from app.schemas.chat import (
     AddMembersRequest,
     ApprovalRequestCreate,
@@ -28,6 +30,9 @@ from app.schemas.chat import (
     CreateThreadRequest,
     RenameThreadRequest,
 )
+from app.utils.approval_flow import create_approval_request as create_formal_approval
+from app.utils.approval_flow import resolve_approval
+from app.utils.chat_events import broadcast_message_updated, broadcast_new_message, serialize_chat_message
 from app.utils.connection_manager import connection_manager
 from app.utils.hierarchy import get_assignable_user_ids
 
@@ -70,20 +75,6 @@ def _display_name(user: User) -> str:
     return named or (user.email or "Unknown user")
 
 
-def _serialize_chat_message(message: ChatMessage) -> dict:
-    return {
-        "id": str(message.id),
-        "thread_id": str(message.thread_id),
-        "sender_user_id": str(message.sender_user_id),
-        "message_text": message.message_text,
-        "file_id": str(message.file_id) if message.file_id else None,
-        "message_type": message.message_type,
-        "approval_status": message.approval_status,
-        "is_read": message.is_read,
-        "created_at": message.created_at.isoformat() if message.created_at else None,
-    }
-
-
 def _message_response(message: ChatMessage) -> ChatMessageResponse:
     return ChatMessageResponse(
         id=message.id,
@@ -93,6 +84,7 @@ def _message_response(message: ChatMessage) -> ChatMessageResponse:
         file_id=message.file_id,
         message_type=message.message_type or "text",
         approval_status=message.approval_status,
+        approval_request_id=message.approval_request_id,
         is_read=message.is_read,
         created_at=message.created_at,
     )
@@ -118,10 +110,7 @@ def _create_system_message(
 
 
 async def _broadcast_message(message: ChatMessage) -> None:
-    await connection_manager.broadcast_to_thread(
-        thread_id=str(message.thread_id),
-        payload={"type": "new_message", "message": _serialize_chat_message(message)},
-    )
+    await broadcast_new_message(message)
 
 
 def _thread_members(db: Session, thread_id: UUID) -> list[ChatThreadMemberResponse]:
@@ -477,6 +466,33 @@ async def create_approval_request(
     if not thread:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Thread not found")
 
+    # In a 1-on-1 DM the chat card is backed by a formal approval row, so the
+    # request also shows up in the receiver's /approvals inbox.
+    if not thread.is_group:
+        other_member = (
+            db.query(ChatThreadMember)
+            .filter(ChatThreadMember.thread_id == thread_id, ChatThreadMember.user_id != current_user.id)
+            .first()
+        )
+        if other_member:
+            request_type = (
+                payload.request_type
+                if payload.request_type in ALLOWED_APPROVAL_TYPES
+                else "Other"
+            )
+            approval, message = create_formal_approval(
+                db,
+                requester=current_user,
+                receiver_user_id=other_member.user_id,
+                request_type=request_type,
+                title=payload.title,
+                description=payload.description,
+            )
+            db.commit()
+            db.refresh(message)
+            await _broadcast_message(message)
+            return _message_response(message)
+
     message = ChatMessage(
         thread_id=thread_id,
         sender_user_id=current_user.id,
@@ -504,12 +520,44 @@ async def patch_approval_status(
     if not message:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found")
 
+    if message.message_type != "approval":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Message is not an approval request")
+
     if str(message.sender_user_id) == str(current_user.id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sender cannot approve their own request")
 
     if not _is_thread_member(db, message.thread_id, current_user.id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not have access to this thread")
 
+    if message.approval_status not in ("pending", "discuss"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Approval is already resolved")
+
+    if message.approval_request_id:
+        approval = (
+            db.query(ApprovalRequest)
+            .filter(ApprovalRequest.id == message.approval_request_id)
+            .first()
+        )
+        if approval:
+            to_broadcast = resolve_approval(
+                db,
+                approval=approval,
+                actor=current_user,
+                new_status=payload.status,
+                discuss_in_minutes=payload.discuss_in_minutes,
+                response_note=payload.response_note,
+            )
+            db.commit()
+            db.refresh(message)
+            for synced in to_broadcast:
+                db.refresh(synced)
+                if synced.message_type == "approval":
+                    await broadcast_message_updated(synced)
+                else:
+                    await broadcast_new_message(synced)
+            return _message_response(message)
+
+    # Legacy / group-thread approval cards without a formal approval row.
     message.approval_status = payload.status
     db.add(message)
     db.commit()
@@ -517,7 +565,7 @@ async def patch_approval_status(
 
     await connection_manager.broadcast_to_thread(
         thread_id=str(message.thread_id),
-        payload={"type": "message_updated", "message": _serialize_chat_message(message)},
+        payload={"type": "message_updated", "message": serialize_chat_message(message)},
     )
 
     return _message_response(message)

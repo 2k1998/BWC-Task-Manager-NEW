@@ -1,11 +1,12 @@
 from pydantic import BaseModel, Field, field_validator
-from typing import Optional
-from datetime import datetime, date
+from typing import Literal, Optional
+from datetime import datetime
 from uuid import UUID
 
 
-ALLOWED_APPROVAL_TYPES = ["General", "Expenses", "Task", "Project", "Purchase"]
-ALLOWED_APPROVAL_STATUSES = ["pending", "approved", "denied"]
+ALLOWED_APPROVAL_TYPES = ["General", "Expenses", "Task", "Project", "Purchase", "Meeting", "Other"]
+# 'denied' kept for legacy rows; new rejections are stored as 'declined'.
+ALLOWED_APPROVAL_STATUSES = ["pending", "approved", "discuss", "declined", "denied"]
 
 
 class ApprovalCreateRequest(BaseModel):
@@ -22,14 +23,26 @@ class ApprovalCreateRequest(BaseModel):
         return v
 
 
+class ApprovalRespondRequest(BaseModel):
+    status: Literal["approved", "discuss", "declined"]
+    discuss_in_minutes: Optional[int] = Field(None, ge=5, le=480)
+    response_note: Optional[str] = None
+
+
 class ApprovalResponse(BaseModel):
     id: UUID
     requester_user_id: UUID
     receiver_user_id: UUID
+    requester_name: Optional[str] = None
+    receiver_name: Optional[str] = None
     request_type: str
     title: str
     description: Optional[str] = None
     status: str
+    discuss_in_minutes: Optional[int] = None
+    response_note: Optional[str] = None
+    chat_thread_id: Optional[UUID] = None
+    meeting_id: Optional[UUID] = None
     resolved_at: Optional[datetime] = None
     created_at: datetime
 
@@ -44,4 +57,3 @@ class ApprovalListResponse(BaseModel):
 
 class ApprovalDetailResponse(BaseModel):
     approval: ApprovalResponse
-

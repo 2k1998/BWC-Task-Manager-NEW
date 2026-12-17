@@ -12,6 +12,7 @@ from app.models.event import Event
 from app.models.notification import Notification
 from app.models.task import Task
 from app.models.user import User
+from app.utils.ics_sync import sync_all_active_connections
 
 
 logger = logging.getLogger(__name__)
@@ -153,6 +154,13 @@ def start_retention_scheduler() -> None:
     _scheduler.add_job(cleanup_call_notes, "interval", hours=1, id="cleanup_call_notes", replace_existing=True)
     _scheduler.add_job(cleanup_events, "interval", hours=1, id="cleanup_events", replace_existing=True)
     _scheduler.add_job(task_retention_report, "cron", hour=2, id="task_retention_report", replace_existing=True)
+    _scheduler.add_job(
+        sync_all_active_connections,
+        "interval",
+        minutes=15,
+        id="sync_external_calendars",
+        replace_existing=True,
+    )
     _scheduler.start()
     logger.info("Retention scheduler started")
 
