@@ -34,10 +34,12 @@ export function memberName(thread: ChatThread | null, userId: string): string {
 }
 
 export interface SystemMessagePayload {
-  event: 'member_added' | 'member_removed' | 'member_left' | 'renamed' | string;
+  event: 'member_added' | 'member_removed' | 'member_left' | 'renamed' | 'approval_discuss' | string;
   actor?: string;
   targets?: string[];
   name?: string;
+  title?: string;
+  minutes?: number;
 }
 
 /** System messages store a JSON payload in message_text; returns null if unparsable. */
@@ -100,7 +102,8 @@ export function normalizeMessages(data: unknown, threadId: string): ChatMessage[
         message_text: typeof row.message_text === 'string' ? row.message_text : '',
         file_id: typeof row.file_id === 'string' ? row.file_id : null,
         message_type: typeof row.message_type === 'string' ? row.message_type : 'text',
-        approval_status: (row.approval_status as 'pending' | 'approved' | 'declined' | null) ?? null,
+        approval_status: (row.approval_status as 'pending' | 'approved' | 'discuss' | 'declined' | null) ?? null,
+        approval_request_id: typeof row.approval_request_id === 'string' ? row.approval_request_id : null,
         is_read: Boolean(row.is_read),
         created_at: typeof row.created_at === 'string' ? row.created_at : new Date().toISOString(),
       };

@@ -83,6 +83,8 @@ export function useCommandSearch() {
       { id: 'go_tasks', type: 'action', title: 'Go to Tasks', link: '/tasks', iconType: 'collection' },
       { id: 'go_projects', type: 'action', title: 'Go to Projects', link: '/projects', iconType: 'template' },
       { id: 'go_events', type: 'action', title: 'Go to Events', link: '/events', iconType: 'calendar' },
+      { id: 'go_calendar', type: 'action', title: 'Go to Calendar', link: '/calendar', iconType: 'calendar' },
+      { id: 'go_approvals', type: 'action', title: 'Go to Approvals', link: '/approvals', iconType: 'check-circle' },
       { id: 'go_docs', type: 'action', title: 'Go to Documents', link: '/documents', iconType: 'document' },
       { id: 'go_companies', type: 'action', title: 'Go to Companies', link: '/companies', iconType: 'template' },
       { id: 'go_contacts', type: 'action', title: 'Go to Contacts', link: '/contacts', iconType: 'users' },
@@ -92,6 +94,7 @@ export function useCommandSearch() {
       { id: 'create_task', type: 'action', title: 'Create Task', link: '/tasks?action=new', iconType: 'plus' },
       { id: 'create_project', type: 'action', title: 'Create Project', link: '/projects?action=new', iconType: 'plus' },
       { id: 'create_event', type: 'action', title: 'Create Event', link: '/events?action=new', iconType: 'plus' },
+      { id: 'book_meeting', type: 'action', title: 'Book Meeting', link: '/calendar?action=new', iconType: 'plus' },
     ];
 
     if (user?.user_type === 'Admin') {

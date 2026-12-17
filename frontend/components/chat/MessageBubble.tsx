@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Badge, Button } from '@/components/ui';
 import type { ChatMessage } from '@/lib/types';
@@ -13,8 +14,14 @@ interface MessageBubbleProps {
   senderName?: string | null;
   senderPhotoUrl?: string | null;
   showSender: boolean;
-  onApprovalAction: (messageId: string, status: 'approved' | 'declined') => void;
+  onApprovalAction: (
+    messageId: string,
+    status: 'approved' | 'discuss' | 'declined',
+    discussInMinutes?: number
+  ) => void;
 }
+
+const DISCUSS_OPTIONS = [15, 30, 60];
 
 /** Approval payloads are stored as "request_type|title|description". */
 function parseApprovalText(text: string | null | undefined) {
@@ -39,6 +46,7 @@ export default function MessageBubble({
   onApprovalAction,
 }: MessageBubbleProps) {
   const t = useTranslations('Chat');
+  const [showDiscussOptions, setShowDiscussOptions] = useState(false);
 
   if (message.message_type === 'system') {
     const payload = parseSystemMessage(message.message_text);
@@ -58,6 +66,12 @@ export default function MessageBubble({
           break;
         case 'renamed':
           text = t('systemRenamed', { actor, name: payload.name || '' });
+          break;
+        case 'approval_discuss':
+          text = t('systemApprovalDiscuss', {
+            title: payload.title || '',
+            minutes: payload.minutes || 30,
+          });
           break;
       }
     }
@@ -87,6 +101,24 @@ export default function MessageBubble({
 
   if (message.message_type === 'approval') {
     const parsed = parseApprovalText(message.message_text);
+    const approvalStatus = message.approval_status || 'pending';
+    const canAct = !isMine && (approvalStatus === 'pending' || approvalStatus === 'discuss');
+    const statusColor =
+      approvalStatus === 'approved'
+        ? 'green'
+        : approvalStatus === 'declined'
+        ? 'red'
+        : approvalStatus === 'discuss'
+        ? 'blue'
+        : 'yellow';
+    const statusLabel =
+      approvalStatus === 'approved'
+        ? t('statusApproved')
+        : approvalStatus === 'declined'
+        ? t('statusDeclined')
+        : approvalStatus === 'discuss'
+        ? t('statusDiscuss')
+        : t('statusPending');
     return (
       <div className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
         <div className="max-w-[80%] border border-gray-200 rounded-md px-3 py-3 bg-white space-y-2">
@@ -97,22 +129,45 @@ export default function MessageBubble({
               {t('requestType')}: {parsed.request_type}
             </p>
           ) : null}
-          <p className="text-sm text-gray-700">{parsed?.description || message.message_text}</p>
-          <Badge
-            color={
-              message.approval_status === 'approved' ? 'green' : message.approval_status === 'declined' ? 'red' : 'yellow'
-            }
-          >
-            {message.approval_status || 'pending'}
-          </Badge>
-          {!isMine && message.approval_status === 'pending' && (
+          <p className="text-sm text-gray-700 whitespace-pre-wrap">{parsed?.description || message.message_text}</p>
+          <Badge color={statusColor}>{statusLabel}</Badge>
+          {canAct && !showDiscussOptions && (
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" onClick={() => onApprovalAction(message.id, 'approved')}>
                 {t('approve')}
               </Button>
+              {approvalStatus === 'pending' && (
+                <Button type="button" size="sm" variant="secondary" onClick={() => setShowDiscussOptions(true)}>
+                  {t('discuss')}
+                </Button>
+              )}
               <Button type="button" size="sm" variant="destructive" onClick={() => onApprovalAction(message.id, 'declined')}>
                 {t('decline')}
               </Button>
+            </div>
+          )}
+          {canAct && showDiscussOptions && (
+            <div className="space-y-1">
+              <p className="text-xs text-gray-500">{t('discussIn')}</p>
+              <div className="flex flex-wrap gap-2">
+                {DISCUSS_OPTIONS.map((minutes) => (
+                  <Button
+                    key={minutes}
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setShowDiscussOptions(false);
+                      onApprovalAction(message.id, 'discuss', minutes);
+                    }}
+                  >
+                    {t('discussMinutes', { minutes })}
+                  </Button>
+                ))}
+                <Button type="button" size="sm" variant="secondary" onClick={() => setShowDiscussOptions(false)}>
+                  {t('cancelDiscuss')}
+                </Button>
+              </div>
             </div>
           )}
           {timestamp}
