@@ -292,6 +292,9 @@ def list_tasks(
     urgency_filter: Optional[str] = Query(None, description="Filter by urgency_label"),
     company_filter: Optional[str] = Query(None, description="Filter by company_id"),
     assigned_user_filter: Optional[str] = Query(None, description="Filter by assigned_user_id"),
+    team_filter: Optional[UUID] = Query(None, description="Filter by assigned_team_id"),
+    deadline_from: Optional[date] = Query(None, description="Include tasks with deadline on or after this date"),
+    deadline_to: Optional[date] = Query(None, description="Include tasks with deadline on or before this date"),
     branch_user_id: Optional[UUID] = Query(None, description="Admin only: filter by branch"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
@@ -320,6 +323,19 @@ def list_tasks(
     
     if assigned_user_filter:
         query = query.filter(Task.assigned_user_id == assigned_user_filter)
+
+    if team_filter:
+        query = query.filter(Task.assigned_team_id == team_filter)
+
+    if deadline_from and deadline_to and deadline_from > deadline_to:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="deadline_from must be on or before deadline_to",
+        )
+    if deadline_from:
+        query = query.filter(Task.deadline >= deadline_from)
+    if deadline_to:
+        query = query.filter(Task.deadline <= deadline_to)
     
     total = query.count()
     tasks = query.order_by(Task.created_at.desc()).offset((page - 1) * page_size).limit(page_size).all()

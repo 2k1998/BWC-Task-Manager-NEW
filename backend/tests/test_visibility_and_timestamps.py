@@ -57,12 +57,20 @@ def test_admin_can_view_any_task():
     assert can_user_view_task(task, current, MagicMock()) is True
 
 
+def _call_column_default(arg):
+    """SQLAlchemy 2 wraps 0-arg defaults as ``lambda ctx: fn()``."""
+    try:
+        return arg()
+    except TypeError:
+        return arg(None)
+
+
 def _assert_callable_now_default(model):
     default = model.__table__.c.created_at.default
     assert default is not None
     assert callable(default.arg)
-    first = default.arg()
-    second = default.arg()
+    first = _call_column_default(default.arg)
+    second = _call_column_default(default.arg)
     assert isinstance(first, datetime)
     assert first.tzinfo is not None
     assert first.tzinfo.utcoffset(first) == timezone.utc.utcoffset(first)

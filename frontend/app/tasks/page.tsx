@@ -21,6 +21,7 @@ import { getUrgencyDotColor } from '@/lib/urgencyFilter';
 import { extractErrorMessage } from '@/lib/utils';
 import { useBranchFilter } from '@/context/BranchFilterContext';
 import { branchQueryParams } from '@/lib/branchFilter';
+import { isIsoDateOnly } from '@/lib/dateLocal';
 
 type FilterState = {
   status: string | null;
@@ -77,10 +78,13 @@ function TasksPageContent() {
   const [urgencyMenuOpen, setUrgencyMenuOpen] = useState(false);
   const urgencyMenuRef = useRef<HTMLDivElement>(null);
 
+  const dateParam = searchParams.get('date');
   const [filterState, setFilterState] = useState<FilterState>({
     ...DEFAULT_FILTER_STATE,
     status: searchParams.get('status') || null,
     urgency: searchParams.get('urgency') || null,
+    due_date_from: isIsoDateOnly(dateParam) ? dateParam : null,
+    due_date_to: isIsoDateOnly(dateParam) ? dateParam : null,
   });
 
   const [users, setUsers] = useState<LookupUser[]>([]);
@@ -200,6 +204,9 @@ function TasksPageContent() {
       if (filterState.urgency) params.urgency_filter = filterState.urgency;
       if (filterState.assigned_user_id) params.assigned_user_filter = filterState.assigned_user_id;
       if (filterState.company_id) params.company_filter = filterState.company_id;
+      if (filterState.team_id) params.team_filter = filterState.team_id;
+      if (filterState.due_date_from) params.deadline_from = filterState.due_date_from;
+      if (filterState.due_date_to) params.deadline_to = filterState.due_date_to;
 
       const response = await apiClient.get('/tasks', { params });
       setTasks(response.data.tasks || []);

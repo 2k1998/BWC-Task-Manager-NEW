@@ -86,12 +86,11 @@ app = FastAPI(
 )
 
 # Rate limiting.
-# The limiter buckets by the first hop of X-Forwarded-For because the app runs
-# behind Render's reverse proxy - see app/core/rate_limit.py. This REQUIRES
-# uvicorn to be started with proxy headers trusted, e.g.
+# The limiter buckets by the first hop of X-Forwarded-For (see
+# app/core/rate_limit.py). That key function reads the raw header, so bucketing
+# works with or without uvicorn --proxy-headers. Production still needs those
+# flags so request.client and X-Forwarded-Proto are correct behind Render:
 #   uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
-# Without those flags X-Forwarded-For is attacker-controlled and the per-IP
-# buckets can be trivially evaded.
 # Per-endpoint limits are applied with @limiter.limit(...) on the handlers
 # (see app/api/auth.py); those handlers must take `request: Request` first.
 app.state.limiter = limiter
