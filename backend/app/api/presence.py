@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.database import SessionLocal, get_db
 from app.core.security import decode_token
 from app.models.user import User
+from app.models.user_profile import UserProfile
 from app.schemas.presence import PresenceListResponse, PresenceUserResponse
 from app.utils.connection_manager import connection_manager
 
@@ -17,7 +18,7 @@ router = APIRouter(tags=["Presence"])
 optional_bearer = HTTPBearer(auto_error=False)
 
 
-def _presence_user_to_response(user: User) -> PresenceUserResponse:
+def _presence_user_to_response(user: User, profile_photo_url: str | None = None) -> PresenceUserResponse:
     user_id_str = str(user.id)
     last_seen = connection_manager.get_last_seen(user_id_str)
     return PresenceUserResponse(
@@ -27,7 +28,20 @@ def _presence_user_to_response(user: User) -> PresenceUserResponse:
         user_type=user.user_type,
         is_online=connection_manager.is_user_online(user_id_str),
         last_seen_at=last_seen,
+        profile_photo_url=profile_photo_url,
     )
+
+
+def _presence_users(db: Session) -> list[PresenceUserResponse]:
+    rows = (
+        db.query(User, UserProfile.profile_photo_url)
+        .outerjoin(UserProfile, UserProfile.user_id == User.id)
+        .all()
+    )
+    return [
+        _presence_user_to_response(user, profile_photo_url)
+        for user, profile_photo_url in rows
+    ]
 
 
 @router.get("/presence", response_model=PresenceListResponse)
@@ -46,8 +60,7 @@ def list_presence(
     user = _get_user_from_token(db=db, token=credentials.credentials)
     if not user:
         return PresenceListResponse(users=[])
-    users = db.query(User).all()
-    return PresenceListResponse(users=[_presence_user_to_response(u) for u in users])
+    return PresenceListResponse(users=_presence_users(db))
 
 
 def _get_user_from_token(db: Session, token: str) -> User | None:
@@ -98,23 +111,19 @@ async def ws_presence(websocket: WebSocket):
         )
 
         # Initial snapshot to this connection.
-        all_users = db.query(User).all()
         snapshot = {
             "type": "presence_snapshot",
             "users": [
                 {
-                    "user_id": str(u.id),
-                    "first_name": u.first_name,
-                    "last_name": u.last_name,
-                    "user_type": u.user_type,
-                    "is_online": connection_manager.is_user_online(str(u.id)),
-                    "last_seen_at": (
-                        connection_manager.get_last_seen(str(u.id)).isoformat()
-                        if connection_manager.get_last_seen(str(u.id))
-                        else None
-                    ),
+                    "user_id": str(entry.user_id),
+                    "first_name": entry.first_name,
+                    "last_name": entry.last_name,
+                    "user_type": entry.user_type,
+                    "is_online": entry.is_online,
+                    "last_seen_at": entry.last_seen_at.isoformat() if entry.last_seen_at else None,
+                    "profile_photo_url": entry.profile_photo_url,
                 }
-                for u in all_users
+                for entry in _presence_users(db)
             ],
         }
         await websocket.send_json(snapshot)

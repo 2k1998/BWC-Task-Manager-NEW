@@ -11,6 +11,7 @@ class PresenceUserResponse(BaseModel):
     user_type: str
     is_online: bool
     last_seen_at: Optional[datetime] = None
+    profile_photo_url: Optional[str] = None
 
 
 class PresenceListResponse(BaseModel):

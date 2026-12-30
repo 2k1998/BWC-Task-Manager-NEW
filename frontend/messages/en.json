@@ -319,6 +319,11 @@
   "Profile": {
     "editProfile": "Edit Profile",
     "changePhoto": "Change Photo",
+    "photoHint": "JPEG, PNG, WEBP, or GIF up to 5 MB.",
+    "photoInvalidType": "Please choose a JPEG, PNG, WEBP, or GIF image.",
+    "photoTooLarge": "Profile photos must be 5 MB or smaller.",
+    "photoUploadFailed": "Could not upload the profile photo.",
+    "saveFailed": "Failed to save profile.",
     "language": "Language",
     "english": "English",
     "greek": "Greek",

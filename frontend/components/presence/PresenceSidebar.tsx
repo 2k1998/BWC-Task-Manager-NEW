@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { usePresence } from '@/context/PresenceContext';
 import { EmptyState, LoadingSkeleton } from '@/components/ui';
+import MemberAvatar from '@/components/chat/MemberAvatar';
 
 function formatLastSeen(iso: string | null | undefined) {
   if (!iso) return 'Last seen unavailable';
@@ -38,8 +39,8 @@ export default function PresenceSidebar({ visible = true }: PresenceSidebarProps
             {sortedPresence.map((user) => (
               <li key={user.user_id} className="border border-gray-200 rounded-lg p-3">
                 <div className="flex items-start gap-3">
-                  <div className="relative w-9 h-9 rounded-full bg-gray-100 text-gray-700 font-semibold flex items-center justify-center text-sm">
-                    {user.name.charAt(0).toUpperCase()}
+                  <div className="relative w-9 h-9">
+                    <MemberAvatar name={user.name} photoUrl={user.profile_photo_url} size={36} />
                     <span
                       className={`absolute -right-0.5 -bottom-0.5 w-2.5 h-2.5 rounded-full border border-white ${
                         user.is_online ? 'bg-green-500' : 'bg-gray-400'

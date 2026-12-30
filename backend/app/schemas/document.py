@@ -11,7 +11,6 @@ class DocumentResponse(BaseModel):
     original_filename: str
     file_size_bytes: int
     mime_type: str
-    storage_path: str
     uploaded_by_user_id: UUID
     created_at: datetime
     updated_at: datetime

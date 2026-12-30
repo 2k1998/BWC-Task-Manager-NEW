@@ -319,6 +319,11 @@
   "Profile": {
     "editProfile": "Επεξεργασία Προφίλ",
     "changePhoto": "Αλλαγή Φωτογραφίας",
+    "photoHint": "JPEG, PNG, WEBP ή GIF έως 5 MB.",
+    "photoInvalidType": "Επιλέξτε εικόνα JPEG, PNG, WEBP ή GIF.",
+    "photoTooLarge": "Η φωτογραφία προφίλ πρέπει να είναι έως 5 MB.",
+    "photoUploadFailed": "Αποτυχία μεταφόρτωσης φωτογραφίας προφίλ.",
+    "saveFailed": "Αποτυχία αποθήκευσης προφίλ.",
     "language": "Γλώσσα",
     "english": "Αγγλικά",
     "greek": "Ελληνικά",

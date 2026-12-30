@@ -3,36 +3,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import Image from 'next/image';
 import ProtectedLayout from '@/components/ProtectedLayout';
+import MemberAvatar from '@/components/chat/MemberAvatar';
 import { useLanguage } from '@/context/LanguageContext';
 import { Button, Card, ErrorState, Input, LoadingSkeleton } from '@/components/ui';
 import apiClient from '@/lib/apiClient';
 import { getErrorMessage } from '@/lib/errorHandler';
 import type { ProfileMeResponse } from '@/lib/types';
 
+const MAX_PROFILE_PHOTO_BYTES = 5 * 1024 * 1024;
+const ALLOWED_PROFILE_PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+
 interface ProfileFormState {
   bio: string;
   birthday: string;
   photoFile: File | null;
-}
-
-function asRecord(input: unknown): Record<string, unknown> {
-  return typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {};
-}
-
-function extractDocumentId(responseData: unknown): string | null {
-  const row = asRecord(responseData);
-  const document = asRecord(row.document);
-  const file = asRecord(row.file);
-  return (
-    (typeof row.id === 'string' ? row.id : null) ||
-    (typeof row.document_id === 'string' ? row.document_id : null) ||
-    (typeof row.file_id === 'string' ? row.file_id : null) ||
-    (typeof document.id === 'string' ? document.id : null) ||
-    (typeof file.id === 'string' ? file.id : null) ||
-    null
-  );
 }
 
 export default function ProfilePage() {
@@ -45,6 +30,7 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
 
   const previewUrl = useMemo(() => {
     if (form.photoFile) return URL.createObjectURL(form.photoFile);
@@ -80,34 +66,65 @@ export default function ProfilePage() {
     fetchProfile();
   }, []);
 
+  const handlePhotoChange = (file: File | null) => {
+    setPhotoError(null);
+    if (!file) {
+      setForm((prev) => ({ ...prev, photoFile: null }));
+      return;
+    }
+    if (!ALLOWED_PROFILE_PHOTO_TYPES.has(file.type)) {
+      setPhotoError(tProfile('photoInvalidType'));
+      toast.error(tProfile('photoInvalidType'));
+      return;
+    }
+    if (file.size > MAX_PROFILE_PHOTO_BYTES) {
+      setPhotoError(tProfile('photoTooLarge'));
+      toast.error(tProfile('photoTooLarge'));
+      return;
+    }
+    setForm((prev) => ({ ...prev, photoFile: file }));
+  };
+
   const handleSave = async () => {
     try {
       setSaving(true);
-      let profilePhotoFileId = profile?.profile_photo_file_id || null;
+      setPhotoError(null);
+      let nextProfile = profile;
 
       if (form.photoFile) {
         const fd = new FormData();
         fd.append('file', form.photoFile);
-        const uploadResponse = await apiClient.post('/documents', fd, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
-        const nextFileId = extractDocumentId(uploadResponse.data);
-        if (!nextFileId) {
-          throw new Error('Uploaded profile image did not return a document id.');
+        try {
+          const uploadResponse = await apiClient.post<ProfileMeResponse>('/profile/me/photo', fd, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+          });
+          nextProfile = uploadResponse.data;
+          setProfile(nextProfile);
+        } catch (err) {
+          const message = getErrorMessage(err, tProfile('photoUploadFailed'));
+          setPhotoError(message);
+          toast.error(message);
+          return;
         }
-        profilePhotoFileId = nextFileId;
       }
 
-      await apiClient.put('/profile/me', {
+      const saveResponse = await apiClient.put<ProfileMeResponse>('/profile/me', {
         bio: form.bio.trim() || null,
         birthday: form.birthday || null,
-        profile_photo_file_id: profilePhotoFileId,
       });
-
+      nextProfile = {
+        ...saveResponse.data,
+        profile_photo_url: saveResponse.data.profile_photo_url || nextProfile?.profile_photo_url || null,
+      };
+      setProfile(nextProfile);
+      setForm({
+        bio: nextProfile.bio || '',
+        birthday: nextProfile.birthday ? nextProfile.birthday.slice(0, 10) : '',
+        photoFile: null,
+      });
       toast.success(tCommon('success'));
-      await fetchProfile();
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Failed to save profile.'));
+      toast.error(getErrorMessage(err, tProfile('saveFailed')));
     } finally {
       setSaving(false);
     }
@@ -129,6 +146,8 @@ export default function ProfilePage() {
     );
   }
 
+  const displayName = `${profile?.first_name || ''} ${profile?.last_name || ''}`.trim() || profile?.username || 'Profile';
+
   return (
     <ProtectedLayout>
       <div className="max-w-4xl mx-auto space-y-6">
@@ -140,20 +159,18 @@ export default function ProfilePage() {
         <Card className="space-y-5">
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4">
             <div className="w-16 h-16 rounded-full border border-gray-200 overflow-hidden bg-gray-100 flex items-center justify-center">
-              {previewUrl ? (
-                <Image src={previewUrl} alt={tProfile('editProfile')} className="w-full h-full object-cover" width={64} height={64} unoptimized />
-              ) : (
-                <span className="text-gray-500 text-xs">{tProfile('changePhoto')}</span>
-              )}
+              <MemberAvatar name={displayName} photoUrl={previewUrl} size={64} />
             </div>
             <div className="text-center sm:text-left">
               <label className="block text-[13px] font-medium text-gray-600 mb-1">{tProfile('changePhoto')}</label>
               <input
                 type="file"
-                accept="image/*"
-                onChange={(e) => setForm((prev) => ({ ...prev, photoFile: e.target.files?.[0] || null }))}
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                onChange={(e) => handlePhotoChange(e.target.files?.[0] || null)}
                 className="text-sm text-gray-700"
               />
+              <p className="text-xs text-gray-500 mt-1">{tProfile('photoHint')}</p>
+              {photoError ? <p className="text-xs text-red-600 mt-1">{photoError}</p> : null}
             </div>
           </div>
 
