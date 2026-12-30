@@ -7,6 +7,8 @@ from uuid import UUID
 class ProfileUpdateRequest(BaseModel):
     bio: Optional[str] = None
     birthday: Optional[date] = None
+    # Kept so older clients that still send the field do not 422. The handler
+    # ignores it; photos are uploaded through POST /profile/me/photo.
     profile_photo_url: Optional[str] = None
     language: Optional[str] = None
 

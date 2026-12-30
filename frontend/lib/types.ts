@@ -121,7 +121,6 @@ export interface Document {
   original_filename: string;
   file_size_bytes: number;
   mime_type: string;
-  storage_path: string;
   uploaded_by_user_id: string;
   created_at: string;
   updated_at: string;

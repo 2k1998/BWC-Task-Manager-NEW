@@ -1,5 +1,8 @@
 'use client';
 
+import { useEffect, useState } from 'react';
+import { isApiProfilePhotoUrl, loadProfilePhotoObjectUrl } from '@/lib/profilePhoto';
+
 interface MemberAvatarProps {
   name: string;
   photoUrl?: string | null;
@@ -15,11 +18,50 @@ function initials(name: string): string {
 
 export default function MemberAvatar({ name, photoUrl, size = 28 }: MemberAvatarProps) {
   const style = { width: size, height: size, fontSize: Math.max(10, Math.round(size * 0.4)) };
-  if (photoUrl) {
+  const [src, setSrc] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let objectUrl: string | null = null;
+
+    async function load() {
+      if (!photoUrl) {
+        setSrc(null);
+        return;
+      }
+      if (photoUrl.startsWith('blob:')) {
+        setSrc(photoUrl);
+        return;
+      }
+      if (!isApiProfilePhotoUrl(photoUrl)) {
+        setSrc(null);
+        return;
+      }
+      try {
+        const nextUrl = await loadProfilePhotoObjectUrl(photoUrl);
+        if (cancelled) {
+          if (nextUrl && nextUrl !== photoUrl) URL.revokeObjectURL(nextUrl);
+          return;
+        }
+        objectUrl = nextUrl && nextUrl !== photoUrl ? nextUrl : null;
+        setSrc(nextUrl);
+      } catch {
+        if (!cancelled) setSrc(null);
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [photoUrl]);
+
+  if (src) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={photoUrl}
+        src={src}
         alt={name}
         style={style}
         className="rounded-full object-cover border border-gray-200 shrink-0"

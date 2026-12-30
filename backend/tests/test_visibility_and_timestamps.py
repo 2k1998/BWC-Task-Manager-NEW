@@ -61,8 +61,8 @@ def _assert_callable_now_default(model):
     default = model.__table__.c.created_at.default
     assert default is not None
     assert callable(default.arg)
-    first = default.arg()
-    second = default.arg()
+    first = default.arg(None)
+    second = default.arg(None)
     assert isinstance(first, datetime)
     assert first.tzinfo is not None
     assert first.tzinfo.utcoffset(first) == timezone.utc.utcoffset(first)

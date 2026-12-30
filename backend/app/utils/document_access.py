@@ -75,6 +75,9 @@ def user_can_download_document(db: Session, document: Document, user: User) -> b
             return True
         return _is_chat_file_download_allowed(db, document.id, user)
 
+    if source == "profile":
+        return str(document.uploaded_by_user_id) == str(user.id)
+
     if source == "call_note":
         now = datetime.now(timezone.utc)
         link = (

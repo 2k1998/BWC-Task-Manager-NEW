@@ -22,6 +22,9 @@
     "remark-gfm": "^4.0.1",
     "sonner": "^1.4.0"
   },
+  "overrides": {
+    "postcss-selector-parser": "^6.1.6"
+  },
   "devDependencies": {
     "@playwright/test": "^1.60.0",
     "@tailwindcss/postcss": "^4",
