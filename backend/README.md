@@ -71,17 +71,22 @@ The API will be available at `http://localhost:8000`
 ### Production start command
 
 There is no `render.yaml` / `Procfile` in this repo — the start command is set in
-the Render dashboard. It **must** include the proxy flags:
+the Render dashboard. Set it to:
 
 ```bash
 uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
 ```
 
+`--proxy-headers --forwarded-allow-ips="*"` tells uvicorn to trust Render's
+reverse proxy for `request.client` and `X-Forwarded-Proto` (HTTPS scheme).
+Local `--reload` does not need those flags.
+
 The login/refresh rate limiter buckets clients by the first hop of
-`X-Forwarded-For` (see `app/core/rate_limit.py`). Without `--proxy-headers
---forwarded-allow-ips="*"` that header is not trusted/parsed by uvicorn, and the
-per-IP buckets become spoofable — any caller can send an arbitrary
-`X-Forwarded-For` and get a fresh bucket on every request.
+`X-Forwarded-For` (see `app/core/rate_limit.py`). That key function reads the
+raw header, so per-IP buckets work even if the uvicorn proxy flags are missing.
+The flags are still required in production so the rest of the stack sees the
+real client IP and scheme. Do not expose the app directly to the internet
+without a trusted proxy — `X-Forwarded-For` is client-supplied and spoofable.
 
 **Rate limiter storage:** slowapi is configured with its default **in-memory**
 storage, which is per-process. Counters are not shared across uvicorn workers or

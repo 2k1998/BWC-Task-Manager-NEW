@@ -26,6 +26,9 @@ export function resolveAppLink(link: string | null | undefined): string {
   const carId = matchPath(path, new RegExp(`^/cars/(${UUID})/?$`));
   if (carId) return `/cars/detail/?id=${encodeURIComponent(carId)}`;
 
+  const eventId = matchPath(path, new RegExp(`^/events/(${UUID})/?$`));
+  if (eventId) return `/events/detail/?id=${encodeURIComponent(eventId)}`;
+
   const approvalId = matchPath(path, new RegExp(`^/approvals/(${UUID})/?$`));
   if (approvalId) return `/approvals/?id=${encodeURIComponent(approvalId)}`;
 

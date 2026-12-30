@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { formatLocalDate, toDateOnly } from '@/lib/dateLocal';
 
 interface MiniCalendarProps {
   tasks: Array<{ deadline: string }>;
@@ -21,21 +22,17 @@ export default function MiniCalendar({ tasks, events }: MiniCalendarProps) {
   const startingDayOfWeek = firstDay.getDay();
 
   // Get dates with tasks or events
-  const taskDates = new Set(
-    tasks.map((t) => new Date(t.deadline).toISOString().split('T')[0])
-  );
-  const eventDates = new Set(
-    events.map((e) => new Date(e.event_datetime).toISOString().split('T')[0])
-  );
+  const taskDates = new Set(tasks.map((t) => toDateOnly(t.deadline)));
+  const eventDates = new Set(events.map((e) => toDateOnly(e.event_datetime)));
 
   const handleDateClick = (day: number) => {
     const date = new Date(year, month, day);
-    const dateStr = date.toISOString().split('T')[0];
+    const dateStr = formatLocalDate(date);
     
     if (taskDates.has(dateStr)) {
-      router.push(`/tasks?date=${dateStr}`);
+      router.push(`/tasks/?date=${dateStr}`);
     } else if (eventDates.has(dateStr)) {
-      router.push(`/events?date=${dateStr}`);
+      router.push(`/events/?date=${dateStr}`);
     }
   };
 
@@ -46,7 +43,7 @@ export default function MiniCalendar({ tasks, events }: MiniCalendarProps) {
 
   for (let day = 1; day <= daysInMonth; day++) {
     const date = new Date(year, month, day);
-    const dateStr = date.toISOString().split('T')[0];
+    const dateStr = formatLocalDate(date);
     const hasTask = taskDates.has(dateStr);
     const hasEvent = eventDates.has(dateStr);
     const isToday = new Date().toDateString() === date.toDateString();

@@ -8,6 +8,7 @@ import apiClient from '@/lib/apiClient';
 import type { EventListResponse } from '@/lib/types';
 import { Button, EmptyState, ErrorState, LoadingSkeleton } from '@/components/ui';
 import { extractErrorMessage } from '@/lib/utils';
+import { dateOnlyToEndIso, dateOnlyToStartIso, isIsoDateOnly } from '@/lib/dateLocal';
 
 function EventsPageContent() {
   const [events, setEvents] = useState<EventListResponse | null>(null);
@@ -17,9 +18,11 @@ function EventsPageContent() {
 
   const router = useRouter();
   const searchParams = useSearchParams();
+  const dateParam = searchParams.get('date');
+  const initialDate = isIsoDateOnly(dateParam) ? dateParam : '';
   const [activeFilter, setActiveFilter] = useState<boolean | null>(null);
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
+  const [fromDate, setFromDate] = useState(initialDate);
+  const [toDate, setToDate] = useState(initialDate);
 
   useEffect(() => {
     if (searchParams.get('action') === 'new') {
@@ -39,8 +42,8 @@ function EventsPageContent() {
       setLoading(true);
       const params: any = { page: 1, page_size: 50 };
       if (activeFilter !== null) params.active = activeFilter;
-      if (fromDate) params.from_date = new Date(fromDate).toISOString();
-      if (toDate) params.to_date = new Date(toDate).toISOString();
+      if (fromDate) params.from_date = dateOnlyToStartIso(fromDate);
+      if (toDate) params.to_date = dateOnlyToEndIso(toDate);
 
       const response = await apiClient.get<EventListResponse>('/events', { params });
       setEvents(response.data);

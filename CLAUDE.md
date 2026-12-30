@@ -215,7 +215,7 @@ Legacy system for sidebar page visibility (`none`, `read`, `full`). Managed via 
 
 ## Deployment
 
-- **Backend:** Render Web Service, root dir `backend`, start: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+- **Backend:** Render Web Service, root dir `backend`, start: `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"`
 - **Frontend:** Render Static Site, root dir `frontend`, build: `npm install && npm run build`, publish: `out`
 - **Production URLs:** Backend: `https://bwc-portal-backend-w1qr.onrender.com` · Frontend: `https://app.becausewecan.gr`
 - **Local dev:** set `NEXT_PUBLIC_API_URL=http://localhost:8000` (in `frontend/.env`, not tracked)
